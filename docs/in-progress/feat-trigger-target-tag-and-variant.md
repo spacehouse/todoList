@@ -1,7 +1,7 @@
-# 设计方案（进行中）：触发器目标支持物品标签与带 NBT 的物品变体
+# 设计方案（待同步）：触发器目标支持物品标签与带 NBT 的物品变体
 
-> 状态：🚧 进行中（2026-11-29 立项，验证分支 `verify/1.20.1-feat-trigger-tag-and-variant`，基线 `1.20.1`）
-> 对应 TODO.md 条目：计划中「触发器目标支持物品标签」「触发器目标支持带组件 / NBT 的物品变体」
+> 状态：🚧 待同步（2026-11-29 立项并在验证分支 `verify/1.20.1-feat-trigger-tag-and-variant` 完成；同日实机 PASS 后合入 1.20.1 主线 merge `a936f61`，待同步至其余版本分支）
+> 对应 TODO.md 条目：「待同步」区「触发器目标支持物品标签 + 带 NBT 的物品变体」
 > 关联：`docs/completed/feat-trigger-completion.md`（触发器引擎底座）、`docs/completed/feat-item-title-markup.md`（标题 markup）、
 > `docs/completed/feat-task-import-format.md`（导入格式契约）、`docs/completed/feat-material-task-generation.md`（材料反推）、
 > `docs/in-progress/feat-jei-addon.md` §6 D3 / §7 #4（tag 缺口的发现来源）

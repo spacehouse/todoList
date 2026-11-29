@@ -6,13 +6,12 @@
 
 ## 进行中
 
-- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（2026-11-29 立项，experimental，验证分支 `verify/1.20.1-feat-trigger-tag-and-variant`）：目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入改为按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。需求准入三问与设计见 `docs/in-progress/feat-trigger-target-tag-and-variant.md`。**2026-11-29 1.20.1 实机 PASS**：selftest 扩至 16 场景（新增 4 个标签 / 变体场景）`pass=16 fail=0`；导入链路、HUD / 编辑器 / 标签页签视觉抽查通过；真实存档 v3→v4 升级备份生成且 184 条存量触发器逐条不变；实机暴露的 4 处名称 / 展示问题已修复并复验
 - 【docs】实机验证自动化分层推进（2026-11-28 现状对齐：L1 verify-all 已实跑；L2 selftest 16 场景两档已落地；L3 实机自动冒烟链路定型 v3——版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道，九分支实例级实机冒烟全闭环；剩余 CI 挂接 / real-server 环境），见 `docs/in-progress/verify-automation-plan.md`
 - 【feat】JEI/EMI 附属模组 jei-for-todolist（2026-11-28 立项，MVP 目标 1.20.1-fabric）：JEI 配方界面「生成 todo 任务」按钮，单条配方一键产出任务导入 JSON，C 双通道落库（MVP 先落文件通道），独立项目 `dev/jei-for-todolist`，见 `docs/in-progress/feat-jei-addon.md`。**2026-11-28 MVP 实机闭环 PASS**（v3 链路：按钮/JSON/导入落库/HUD 任务树全通过，缺陷 D1 title 双包裹、D2 提示路径转义已修）；**同日第二轮四项反馈修复实机复验 PASS**（tooltip 中文化、聊天刷屏改系统 Toast、固定单文件+剪贴板命令、tag 材料加说明；附带修 D4 按钮双回调去抖）；**第三轮直通导入通道 PASS**（单人/LAN 自动直发导入命令，一键落库，剪贴板仅作专用服/无主模组兜底）；**第四轮交互终态 PASS**（触发时机改仅响应松开、去重提示、数量交互定稿为「悬停提示框展示 + 滚轮 ±1 + 点击生成」——附带 mixin 原版 MouseHandler 实现滚轮监听，loom 1.17 需显式启用 legacy mixin AP）
 
 ## 待同步
 
-> (暂无)
+- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：验证分支 `verify/1.20.1-feat-trigger-tag-and-variant` 已合入 1.20.1 主线（merge `a936f61`，2026-11-29）。目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。**1.20.1 fabric 与 forge 实机 PASS**（selftest 16/16、真实存档升级后存量触发器逐条不变）；**待同步至 1.20.x / 1.21.1 / 1.21.x / 1.21.9-11 / 26.1.x / 26.2 / 26.3 / 26.x**——注意 1.20.5+ 与 1.21+ 的物品变体是 DataComponent 而非 NBT，目标后缀语法与 `Ingredient` 取标签方式需按各版本另行适配。设计见 `docs/in-progress/feat-trigger-target-tag-and-variant.md`
 
 > 2026-11-08：本批功能（触发器全链路、材料反推、物品标题、selftest、H2 TCP 整体移除、多版本 HUD/Toast 修复）已全部同步至五条维护分支并实机验证通过；
 > H2 TCP 移除不再等待 CurseForge 对 1.4.2 的审核结果，随 1.4.3 发布直接取代；
