@@ -1,7 +1,6 @@
 package com.todolist.mixin;
 
 import com.todolist.trigger.TaskTriggerService;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -60,8 +59,8 @@ public class ResultSlotMixin {
         if (item == null || item == Items.AIR) {
             return;
         }
-        int crafted = Math.max(1, product.getCount());
-        TaskTriggerService.handleItemCrafted(serverPlayer, BuiltInRegistries.ITEM.getKey(item).toString(), crafted);
+        // 传入完整产物：标签目标与带 NBT 的变体目标需要读取产物的 NBT 才能匹配
+        TaskTriggerService.handleItemCrafted(serverPlayer, product);
     }
 
     /**

@@ -51,6 +51,184 @@ public final class TaskTriggerServiceTestMain {
         GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldAdvanceParentTaskWithSubtasks", TaskTriggerServiceTestMain::shouldAdvanceParentTaskWithSubtasks);
         GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldCompleteDescendantsWhenParentCompletes", TaskTriggerServiceTestMain::shouldCompleteDescendantsWhenParentCompletes);
         GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldCountHeldItemsInsideContainerItem", TaskTriggerServiceTestMain::shouldCountHeldItemsInsideContainerItem);
+        GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldAggregateTagCollectAcrossMembers", TaskTriggerServiceTestMain::shouldAggregateTagCollectAcrossMembers);
+        GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldSeparateVariantPlainAndTagTargets", TaskTriggerServiceTestMain::shouldSeparateVariantPlainAndTagTargets);
+        GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldCountTagMembersAndVariantsInsideContainer", TaskTriggerServiceTestMain::shouldCountTagMembersAndVariantsInsideContainer);
+        GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldAdvanceCraftEventForTagAndVariantTargets", TaskTriggerServiceTestMain::shouldAdvanceCraftEventForTagAndVariantTargets);
+        GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldKeepUnmatchableTriggerOnTaskButOutOfIndex", TaskTriggerServiceTestMain::shouldKeepUnmatchableTriggerOnTaskButOutOfIndex);
+        GuiTestSupport.runTestCase("TaskTriggerServiceTestMain.shouldRecalculateTagCollectThroughPureEntry", TaskTriggerServiceTestMain::shouldRecalculateTagCollectThroughPureEntry);
+    }
+
+    /** 测试用标签归属判定器：木板标签包含各种 *_planks。 */
+    private static final java.util.function.BiPredicate<String, String> PLANKS_TAG =
+            (tag, item) -> "minecraft:planks".equals(tag) && item.endsWith("_planks");
+
+    /**
+     * 标签收集：任意成员物品的数量累加到同一个目标上，非成员不计入。
+     */
+    private static void shouldAggregateTagCollectAcrossMembers() {
+        Task tagTask = newTask(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 8);
+        TaskTriggerService.HeldItemTally tally =
+                new TaskTriggerService.HeldItemTally(List.of(tagTask.getTrigger()), PLANKS_TAG);
+
+        tally.add("minecraft:oak_planks", null, 5);
+        tally.add("minecraft:spruce_planks", null, 3);
+        tally.add("minecraft:stone", null, 64);
+
+        TaskTriggerService.CachedBucket bucket = newPersonalBucket(PLANKS_TAG, tagTask);
+        java.util.Map<String, Integer> held = tally.snapshot();
+        GuiTestSupport.assertEquals(1, held.size(), "只有标签目标应被计入持有量");
+        GuiTestSupport.assertEquals(8, held.get("#minecraft:planks"), "橡木与云杉木板应累加到同一个标签目标");
+
+        List<Task> completed = TaskTriggerService.recalculateItemCollectByUuid(PLAYER_A, held, bucket);
+        GuiTestSupport.assertEquals(1, completed.size(), "标签成员合计达到目标数量应完成任务");
+        GuiTestSupport.assertTrue(tagTask.isCompleted(), "标签收集任务应完成");
+        GuiTestSupport.assertTrue(bucket.findTagged(TaskTrigger.Type.ITEM_COLLECT).isEmpty(),
+                "完成的标签任务应移出标签索引");
+    }
+
+    /**
+     * 同一物品 ID 下的变体目标、裸物品目标与标签目标各自独立计数：
+     * 变体只收 NBT 满足子集的物品堆，裸物品目标收任意变体，标签目标只收成员。
+     */
+    private static void shouldSeparateVariantPlainAndTagTargets() {
+        CompoundTag healing = new CompoundTag();
+        healing.putString("Potion", "minecraft:healing");
+        CompoundTag swiftness = new CompoundTag();
+        swiftness.putString("Potion", "minecraft:swiftness");
+
+        Task variantTask = newTask(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion{Potion:\"minecraft:healing\"}", 3);
+        Task plainTask = newTask(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion", 10);
+        Task tagTask = newTask(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 8);
+        TaskTriggerService.HeldItemTally tally = new TaskTriggerService.HeldItemTally(
+                List.of(variantTask.getTrigger(), plainTask.getTrigger(), tagTask.getTrigger()), PLANKS_TAG);
+
+        tally.add("minecraft:potion", healing, 3);
+        tally.add("minecraft:potion", swiftness, 5);
+        tally.add("minecraft:potion", null, 1);
+        tally.add("minecraft:oak_planks", null, 4);
+
+        java.util.Map<String, Integer> held = tally.snapshot();
+        GuiTestSupport.assertEquals(3, held.get("minecraft:potion{Potion:\"minecraft:healing\"}"),
+                "变体目标只应计入 NBT 满足的治疗药水");
+        GuiTestSupport.assertEquals(9, held.get("minecraft:potion"),
+                "裸物品目标应计入该物品的任意变体（治疗 3 + 迅捷 5 + 无 NBT 1）");
+        GuiTestSupport.assertEquals(4, held.get("#minecraft:planks"), "标签目标只应计入标签成员");
+
+        TaskTriggerService.CachedBucket bucket = newPersonalBucket(PLANKS_TAG, variantTask, plainTask, tagTask);
+        List<Task> completed = TaskTriggerService.recalculateItemCollectByUuid(PLAYER_A, held, bucket);
+        GuiTestSupport.assertEquals(1, completed.size(), "只有变体任务达到目标数量");
+        GuiTestSupport.assertTrue(variantTask.isCompleted(), "变体任务应完成");
+        GuiTestSupport.assertEquals(9, plainTask.getTrigger().getProgress(), "裸物品任务进度应为 9/10");
+        GuiTestSupport.assertEquals(4, tagTask.getTrigger().getProgress(), "标签任务进度应为 4/8");
+    }
+
+    /**
+     * 潜影盒内的标签成员与带 NBT 的变体同样计入持有量（容器条目上的 tag 子键参与匹配）。
+     */
+    private static void shouldCountTagMembersAndVariantsInsideContainer() {
+        CompoundTag healing = new CompoundTag();
+        healing.putString("Potion", "minecraft:healing");
+        CompoundTag swiftness = new CompoundTag();
+        swiftness.putString("Potion", "minecraft:swiftness");
+        Task variantTask = newTask(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion{Potion:\"minecraft:healing\"}", 3);
+        Task tagTask = newTask(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 8);
+        TaskTriggerService.HeldItemTally tally = new TaskTriggerService.HeldItemTally(
+                List.of(variantTask.getTrigger(), tagTask.getTrigger()), PLANKS_TAG);
+
+        ListTag items = new ListTag();
+        items.add(itemEntry("minecraft:oak_planks", 5, null));
+        items.add(itemEntry("minecraft:potion", 3, healing));
+        items.add(itemEntry("minecraft:potion", 7, swiftness));
+        CompoundTag containerTag = new CompoundTag();
+        containerTag.put("Items", items);
+        tally.addContainerContents(containerTag);
+
+        java.util.Map<String, Integer> held = tally.snapshot();
+        GuiTestSupport.assertEquals(3, held.get("minecraft:potion{Potion:\"minecraft:healing\"}"),
+                "潜影盒内满足 NBT 的药水应计入变体目标");
+        GuiTestSupport.assertEquals(5, held.get("#minecraft:planks"), "潜影盒内的标签成员应计入标签目标");
+    }
+
+    /**
+     * 合成事件：标签目标被任意成员产物推进，变体目标只被 NBT 满足的产物推进，
+     * 事件不带 NBT 时变体目标不匹配，精确目标不受标签产物影响。
+     */
+    private static void shouldAdvanceCraftEventForTagAndVariantTargets() {
+        Task tagTask = newTask(TaskTrigger.Type.CRAFT_ITEM, "#minecraft:planks", 4);
+        Task exactTask = newTask(TaskTrigger.Type.CRAFT_ITEM, "minecraft:oak_planks", 4);
+        TaskTriggerService.CachedBucket bucket = newPersonalBucket(PLANKS_TAG, tagTask, exactTask);
+
+        List<Task> completed = TaskTriggerService.advanceMatchingTasksByUuid(
+                PLAYER_A, bucket, TaskTrigger.Type.CRAFT_ITEM, "minecraft:spruce_planks", null, 4);
+        GuiTestSupport.assertEquals(1, completed.size(), "合成 4 块云杉木板应完成标签任务");
+        GuiTestSupport.assertTrue(tagTask.isCompleted(), "标签合成任务应被非代表的成员产物完成");
+        GuiTestSupport.assertEquals(0, exactTask.getTrigger().getProgress(), "精确目标不应被其他木板推进");
+
+        completed = TaskTriggerService.advanceMatchingTasksByUuid(
+                PLAYER_A, bucket, TaskTrigger.Type.CRAFT_ITEM, "minecraft:oak_planks", null, 4);
+        GuiTestSupport.assertEquals(1, completed.size(), "合成 4 块橡木木板应完成精确任务");
+
+        CompoundTag healing = new CompoundTag();
+        healing.putString("Potion", "minecraft:healing");
+        CompoundTag swiftness = new CompoundTag();
+        swiftness.putString("Potion", "minecraft:swiftness");
+        Task variantTask = newTask(TaskTrigger.Type.CRAFT_ITEM, "minecraft:potion{Potion:\"minecraft:healing\"}", 1);
+        TaskTriggerService.CachedBucket variantBucket = newPersonalBucket(PLANKS_TAG, variantTask);
+
+        TaskTriggerService.advanceMatchingTasksByUuid(
+                PLAYER_A, variantBucket, TaskTrigger.Type.CRAFT_ITEM, "minecraft:potion", swiftness, 1);
+        TaskTriggerService.advanceMatchingTasksByUuid(
+                PLAYER_A, variantBucket, TaskTrigger.Type.CRAFT_ITEM, "minecraft:potion", null, 1);
+        GuiTestSupport.assertEquals(0, variantTask.getTrigger().getProgress(),
+                "其他变体与不带 NBT 的产物都不应推进变体目标");
+
+        completed = TaskTriggerService.advanceMatchingTasksByUuid(
+                PLAYER_A, variantBucket, TaskTrigger.Type.CRAFT_ITEM, "minecraft:potion", healing, 1);
+        GuiTestSupport.assertEquals(1, completed.size(), "NBT 满足的产物应完成变体任务");
+    }
+
+    /**
+     * 写法非法或形式不受类型支持的触发器：任务上仍然保留（不被剔除、不丢数据），
+     * 但不进入索引，任何事件都不会推进它。
+     */
+    private static void shouldKeepUnmatchableTriggerOnTaskButOutOfIndex() {
+        Task unsupported = newTask(TaskTrigger.Type.KILL_ENTITY, "#minecraft:zombies", 1);
+        Task malformed = newTask(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion{Potion:", 1);
+        Task normal = newTask(TaskTrigger.Type.KILL_ENTITY, "minecraft:zombie", 1);
+        TaskTriggerService.CachedBucket bucket = newPersonalBucket(PLANKS_TAG, unsupported, malformed, normal);
+
+        GuiTestSupport.assertFalse(unsupported.getTrigger().canMatch(), "击杀类不支持标签目标，应不可匹配");
+        GuiTestSupport.assertFalse(malformed.getTrigger().canMatch(), "写法非法的目标应不可匹配");
+        GuiTestSupport.assertTrue(normal.getTrigger().canMatch(), "普通目标应可匹配");
+        GuiTestSupport.assertTrue(unsupported.getTrigger().isValid(), "不可匹配的目标仍是有效触发器（不丢数据）");
+        GuiTestSupport.assertTrue(Task.fromNbt(unsupported.toNbt()).hasTrigger(), "不可匹配的触发器不应在任务反序列化时被剔除");
+
+        List<Task> completed = TaskTriggerService.advanceMatchingTasksByUuid(
+                PLAYER_A, bucket, TaskTrigger.Type.KILL_ENTITY, "minecraft:zombie", 1);
+        GuiTestSupport.assertEquals(1, completed.size(), "事件只应完成普通任务");
+        GuiTestSupport.assertFalse(unsupported.isCompleted(), "不可匹配的任务不应被推进");
+        GuiTestSupport.assertEquals(0, malformed.getTrigger().getProgress(), "写法非法的收集任务不应获得进度");
+        GuiTestSupport.assertTrue(bucket.findTagged(TaskTrigger.Type.KILL_ENTITY).isEmpty(),
+                "类型不支持的标签目标不应进入标签索引");
+        GuiTestSupport.assertTrue(bucket.findTagged(TaskTrigger.Type.ITEM_COLLECT).isEmpty(),
+                "写法非法的目标不应进入标签索引");
+    }
+
+    /**
+     * 纯判定入口的候选收集应包含标签目标任务：传入标签目标的持有量即可完成该任务。
+     */
+    private static void shouldRecalculateTagCollectThroughPureEntry() {
+        Task tagTask = newTask(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 8);
+        TaskTriggerService.CachedBucket bucket = newPersonalBucket(PLANKS_TAG, tagTask);
+
+        List<Task> completed = TaskTriggerService.recalculateItemCollectByUuid(PLAYER_A, held("#minecraft:planks", 6), bucket);
+        GuiTestSupport.assertTrue(completed.isEmpty(), "标签目标持有 6/8 不应达标");
+        GuiTestSupport.assertEquals(6, tagTask.getTrigger().getProgress(), "标签目标进度应等于标签成员合计持有量");
+
+        completed = TaskTriggerService.recalculateItemCollectByUuid(PLAYER_A, held("#minecraft:planks", 9), bucket);
+        GuiTestSupport.assertEquals(1, completed.size(), "标签成员合计超过目标数量应完成");
+        GuiTestSupport.assertEquals(8, tagTask.getTrigger().getProgress(), "进度上限应收敛为目标数量");
     }
 
     /**
@@ -395,13 +573,25 @@ public final class TaskTriggerServiceTestMain {
     }
 
     /**
-     * 创建个人桶（玩家 A）。
+     * 创建个人桶（玩家 A），标签归属走运行时注册表。
      *
      * @param tasks 桶内任务
      * @return 桶缓存
      */
     private static TaskTriggerService.CachedBucket newPersonalBucket(Task... tasks) {
         return new TaskTriggerService.CachedBucket("P:TEST", UUID.fromString(PLAYER_A), List.of(tasks));
+    }
+
+    /**
+     * 创建个人桶（玩家 A），并注入固定的标签归属关系（离线环境没有绑定标签数据）。
+     *
+     * @param tagMembership 标签归属判定器
+     * @param tasks         桶内任务
+     * @return 桶缓存
+     */
+    private static TaskTriggerService.CachedBucket newPersonalBucket(
+            java.util.function.BiPredicate<String, String> tagMembership, Task... tasks) {
+        return new TaskTriggerService.CachedBucket("P:TEST", UUID.fromString(PLAYER_A), List.of(tasks), tagMembership);
     }
 
     /**
@@ -459,9 +649,24 @@ public final class TaskTriggerServiceTestMain {
      * @return 条目 NBT
      */
     private static CompoundTag itemEntry(String id, int count) {
+        return itemEntry(id, count, null);
+    }
+
+    /**
+     * 构造一条容器内容条目 NBT（1.20.1 物品格式：id + Count，带 NBT 时附 tag 子键）。
+     *
+     * @param id    物品资源 ID
+     * @param count 数量
+     * @param nbt   物品 NBT；无 NBT 时传 null
+     * @return 条目 NBT
+     */
+    private static CompoundTag itemEntry(String id, int count, CompoundTag nbt) {
         CompoundTag entry = new CompoundTag();
         entry.putString("id", id);
         entry.putByte("Count", (byte) count);
+        if (nbt != null) {
+            entry.put("tag", nbt.copy());
+        }
         return entry;
     }
 }

@@ -50,6 +50,80 @@ public final class MaterialTaskGeneratorTestMain {
         GuiTestSupport.runTestCase("MaterialTaskGeneratorTestMain.shouldMergeRepeatedIntermediateIntoOneTask", MaterialTaskGeneratorTestMain::shouldMergeRepeatedIntermediateIntoOneTask);
         GuiTestSupport.runTestCase("MaterialTaskGeneratorTestMain.shouldPassRecipeKindToTitleProvider", MaterialTaskGeneratorTestMain::shouldPassRecipeKindToTitleProvider);
         GuiTestSupport.runTestCase("MaterialTaskGeneratorTestMain.shouldHintRecipeKindForFoldedMaterial", MaterialTaskGeneratorTestMain::shouldHintRecipeKindForFoldedMaterial);
+        GuiTestSupport.runTestCase("MaterialTaskGeneratorTestMain.shouldGenerateTagTargetForTaggedMaterial", MaterialTaskGeneratorTestMain::shouldGenerateTagTargetForTaggedMaterial);
+        GuiTestSupport.runTestCase("MaterialTaskGeneratorTestMain.shouldMergeSameTagTargetAcrossBranches", MaterialTaskGeneratorTestMain::shouldMergeSameTagTargetAcrossBranches);
+    }
+
+    /** 木板标签及其触发目标。 */
+    private static final String PLANKS_TAG_ID = "minecraft:planks";
+    /** 木板标签的触发目标串。 */
+    private static final String PLANKS_TAG_TARGET = "#minecraft:planks";
+    /** 橡木木板：木板标签的代表物品。 */
+    private static final String OAK_PLANKS = "minecraft:oak_planks";
+
+    /**
+     * 验证标签材料生成「收集 #标签」任务：目标写作 #标签，标题回调拿到的也是标签目标；
+     * 同一棵树里同名的精确物品（橡木木板）是另一个目标，各自汇总、各自成任务。
+     */
+    private static void shouldGenerateTagTargetForTaggedMaterial() {
+        MaterialRecipeIndex index = new MaterialRecipeIndex();
+        index.add(new MaterialRecipe("target", "test:target", 1, List.of(
+                new MaterialIngredient(List.of(OAK_PLANKS, "minecraft:spruce_planks"), 8, PLANKS_TAG_ID),
+                new MaterialIngredient(List.of(OAK_PLANKS), 2)), MaterialRecipeKind.CRAFTING));
+
+        List<String> calls = new ArrayList<>();
+        MaterialTaskContext context = new MaterialTaskContext("project-1", Task.Scope.PERSONAL,
+                "creator-uuid", null, null, recordingTitleProvider(calls));
+        List<Task> tasks = MaterialTaskGenerator.generate(MaterialResolver.resolve("test:target", 1, index),
+                "test:target", 1, MaterialTaskMode.TARGET_WITH_MATERIALS, context);
+
+        GuiTestSupport.assertEquals(3, tasks.size(), "应生成 目标 + 标签材料 + 精确材料 共 3 条任务");
+        Task tagTask = findByTarget(tasks, PLANKS_TAG_TARGET);
+        GuiTestSupport.assertTrue(tagTask != null, "标签材料应生成目标为 #标签 的任务");
+        GuiTestSupport.assertEquals(8, tagTask.getTrigger().getTargetCount(), "标签任务数量应取标签材料的汇总需求");
+        GuiTestSupport.assertTrue(tagTask.getTrigger().canMatch(), "标签目标的触发器应可参与匹配");
+        GuiTestSupport.assertTrue(tagTask.getTrigger().getTargetSpec().isTag(), "触发器应识别为标签目标");
+
+        Task exactTask = findByTarget(tasks, OAK_PLANKS);
+        GuiTestSupport.assertTrue(exactTask != null, "同名的精确物品应单独生成一条任务");
+        GuiTestSupport.assertEquals(2, exactTask.getTrigger().getTargetCount(), "精确物品任务的数量不应被标签材料污染");
+
+        GuiTestSupport.assertTrue(calls.get(1).startsWith(PLANKS_TAG_TARGET + "|"),
+                "标题回调应拿到标签目标，而不是代表物品：" + calls.get(1));
+        GuiTestSupport.assertTrue(calls.get(2).startsWith(OAK_PLANKS + "|"),
+                "标题回调应拿到精确物品：" + calls.get(2));
+    }
+
+    /**
+     * 验证同一标签出现在多个分支时只生成一条「收集 #标签」任务，数量取各分支汇总。
+     */
+    private static void shouldMergeSameTagTargetAcrossBranches() {
+        MaterialRecipeIndex index = new MaterialRecipeIndex();
+        List<String> planks = List.of(OAK_PLANKS, "minecraft:spruce_planks");
+        index.add(new MaterialRecipe("target", "test:target", 1, List.of(
+                new MaterialIngredient(List.of("test:part_a"), 1),
+                new MaterialIngredient(List.of("test:part_b"), 1)), MaterialRecipeKind.CRAFTING));
+        index.add(new MaterialRecipe("part_a", "test:part_a", 1, List.of(
+                new MaterialIngredient(planks, 3, PLANKS_TAG_ID)), MaterialRecipeKind.CRAFTING));
+        index.add(new MaterialRecipe("part_b", "test:part_b", 1, List.of(
+                new MaterialIngredient(planks, 5, PLANKS_TAG_ID)), MaterialRecipeKind.CRAFTING));
+        MaterialResolveOptions options = new MaterialResolveOptions(
+                MaterialResolveOptions.DEFAULT_MAX_DEPTH,
+                MaterialResolveOptions.DEFAULT_MAX_NODES,
+                Map.of(),
+                Set.of(),
+                Set.of("test:part_a", "test:part_b"),
+                MaterialResolveOptions.DEFAULT_EXPAND_DEPTH);
+
+        List<Task> tasks = MaterialTaskGenerator.generate(MaterialResolver.resolve("test:target", 1, index, options),
+                "test:target", 1, MaterialTaskMode.TARGET_WITH_MATERIALS, personalContext());
+
+        GuiTestSupport.assertEquals(4, tasks.size(), "应生成 目标 + 部件A + 标签材料 + 部件B 共 4 条任务");
+        GuiTestSupport.assertEquals(1, countByTarget(tasks, PLANKS_TAG_TARGET), "同一标签只应生成一条任务");
+        Task tagTask = findByTarget(tasks, PLANKS_TAG_TARGET);
+        GuiTestSupport.assertEquals(8, tagTask.getTrigger().getTargetCount(), "标签任务数量应取两个分支的汇总（3 + 5）");
+        GuiTestSupport.assertEquals(findByTarget(tasks, "test:part_a").getId(), tagTask.getParentTaskId(),
+                "合并后的标签任务应挂在首次出现的位置（部件A 下）");
     }
 
     /**

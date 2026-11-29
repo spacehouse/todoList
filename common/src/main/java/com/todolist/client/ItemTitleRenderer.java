@@ -2,8 +2,10 @@ package com.todolist.client;
 
 import com.todolist.task.TitleMarkupParser;
 import com.todolist.task.TitleSegment;
+import com.todolist.task.TriggerTarget;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -31,12 +33,19 @@ public final class ItemTitleRenderer {
 
     /** 标题解析缓存：标题原文 → 分段结果。 */
     private static final Map<String, List<TitleSegment>> PARSE_CACHE = new ConcurrentHashMap<>();
+    /** 普通物品堆缓存：物品资源 ID → 物品堆（无 NBT，渲染时只读）。 */
+    private static final Map<String, ItemStack> PLAIN_STACK_CACHE = new ConcurrentHashMap<>();
+    /** 变体物品堆缓存：目标串 → 携带目标 NBT 的物品堆（渲染时只读）。 */
+    private static final Map<String, ItemStack> VARIANT_STACK_CACHE = new ConcurrentHashMap<>();
+    /** 目标引用解析缓存：目标引用 → 解析结果（渲染热路径每帧解析，带 NBT 的引用解析代价不可忽略）。 */
+    private static final Map<String, TriggerTarget> TARGET_CACHE = new ConcurrentHashMap<>();
 
     private ItemTitleRenderer() {
     }
 
     /**
-     * 可绘制标题分段：文本段携带文本，物品段携带资源 ID 并先绘制图标。
+     * 可绘制标题分段：文本段携带文本，物品段携带目标引用并先绘制图标。
+     * 目标引用可为裸物品 ID、{@code #标签} 或带 NBT 的变体，见 {@link TriggerTarget}。
      */
     public static final class Part {
         private final Component text;
@@ -61,9 +70,9 @@ public final class ItemTitleRenderer {
         }
 
         /**
-         * 返回物品资源 ID；文本段返回 null。
+         * 返回物品段的目标引用（裸物品 ID、{@code #标签} 或带 NBT 的变体）；文本段返回 null。
          *
-         * @return 物品资源 ID
+         * @return 目标引用
          */
         public String getItemId() {
             return itemId;
@@ -190,30 +199,125 @@ public final class ItemTitleRenderer {
     }
 
     /**
-     * 解析物品资源 ID 对应的名称文本；物品缺失时降级为资源 ID 原文。
+     * 解析目标引用对应的名称文本。
+     * 标签返回友好名称（「任意xxx」，见 {@link TagDisplay#friendlyName}）；
+     * 带 NBT 的变体返回该物品堆自己的名称（如「治疗药水 II」）；
+     * 目标写法非法或物品缺失时降级为目标引用原文。
      *
-     * @param itemId 物品资源 ID
+     * @param itemId 目标引用（裸物品 ID、#标签 或带 NBT 的变体）
      * @param strikethrough 是否删除线
      * @param gray          是否灰色
      * @return 名称文本
      */
     public static Component resolveItemName(String itemId, boolean strikethrough, boolean gray) {
-        Item item = resolveItem(itemId);
-        if (item == null || item == Items.AIR) {
+        TriggerTarget target = parseTarget(itemId);
+        if (!target.isValid()) {
             return styled(Component.literal(itemId), strikethrough, gray);
         }
-        return styled(item.getName(new ItemStack(item)), strikethrough, gray);
+        if (target.isTag()) {
+            return styled(TagDisplay.friendlyName(target.id()), strikethrough, gray);
+        }
+        ItemStack stack = resolveStack(target);
+        return stack == null
+                ? styled(Component.literal(itemId), strikethrough, gray)
+                : styled(stack.getHoverName(), strikethrough, gray);
     }
 
     /**
-     * 解析物品资源 ID 对应的 ItemStack；物品缺失时返回 null。
+     * 解析目标引用对应的 ItemStack，供列表、HUD 与提示直接绘制。
+     * 标签返回当前轮换到的成员物品；带 NBT 的变体返回携带该 NBT 的物品堆；物品缺失时返回 null。
      *
-     * @param itemId 物品资源 ID
-     * @return 物品堆
+     * @param itemId 目标引用（裸物品 ID、#标签 或带 NBT 的变体）
+     * @return 物品堆；无法解析时返回 null
      */
     public static ItemStack resolveItemStack(String itemId) {
+        TriggerTarget target = parseTarget(itemId);
+        if (!target.isValid()) {
+            return null;
+        }
+        if (target.isTag()) {
+            return TagDisplay.rotatingIcon(target.id());
+        }
+        return resolveStack(target);
+    }
+
+    /**
+     * 解析目标引用（带缓存）。HUD 与列表每帧都会解析图标引用，带 NBT 的变体若每次都重新解析 SNBT 会造成无谓开销。
+     *
+     * @param ref 目标引用
+     * @return 解析结果；引用为 null 时返回不合法的空目标
+     */
+    private static TriggerTarget parseTarget(String ref) {
+        if (ref == null) {
+            return TriggerTarget.parse(null);
+        }
+        TriggerTarget cached = TARGET_CACHE.get(ref);
+        if (cached != null) {
+            return cached;
+        }
+        if (TARGET_CACHE.size() >= PARSE_CACHE_MAX_ENTRIES) {
+            TARGET_CACHE.clear();
+        }
+        TriggerTarget parsed = TriggerTarget.parse(ref);
+        TARGET_CACHE.put(ref, parsed);
+        return parsed;
+    }
+
+    /**
+     * 返回不带 NBT 的物品堆（缓存复用，调用方不得修改返回值）。
+     *
+     * @param itemId 物品资源 ID
+     * @return 物品堆；物品未注册时返回 null
+     */
+    public static ItemStack plainStack(String itemId) {
         Item item = resolveItem(itemId);
-        return item == null ? null : new ItemStack(item);
+        if (item == null || item == Items.AIR) {
+            return null;
+        }
+        ItemStack cached = PLAIN_STACK_CACHE.get(itemId);
+        return cached != null ? cached : PLAIN_STACK_CACHE.computeIfAbsent(itemId, ignored -> new ItemStack(item));
+    }
+
+    /**
+     * 按解析结果还原物品堆：不带 NBT 要求时取普通物品堆，否则构造携带目标 NBT 的物品堆（缓存复用）。
+     *
+     * @param target 已解析的目标（非标签）
+     * @return 物品堆；物品未注册时返回 null
+     */
+    private static ItemStack resolveStack(TriggerTarget target) {
+        if (!target.hasNbt()) {
+            return plainStack(target.id());
+        }
+        ItemStack cached = VARIANT_STACK_CACHE.get(target.text());
+        if (cached != null) {
+            return cached;
+        }
+        if (VARIANT_STACK_CACHE.size() >= PARSE_CACHE_MAX_ENTRIES) {
+            VARIANT_STACK_CACHE.clear();
+        }
+        ItemStack created = createVariantStack(target);
+        if (created != null) {
+            VARIANT_STACK_CACHE.put(target.text(), created);
+        }
+        return created;
+    }
+
+    /**
+     * 构造携带目标 NBT 的物品堆（数量 1）。
+     *
+     * @param target 带 NBT 要求的目标
+     * @return 物品堆；物品未注册时返回 null
+     */
+    private static ItemStack createVariantStack(TriggerTarget target) {
+        if (plainStack(target.id()) == null) {
+            return null;
+        }
+        CompoundTag nbt = new CompoundTag();
+        nbt.putString("id", target.id());
+        nbt.putByte("Count", (byte) 1);
+        nbt.put("tag", target.nbtCopy());
+        ItemStack stack = ItemStack.of(nbt);
+        return stack.isEmpty() ? null : stack;
     }
 
     /**

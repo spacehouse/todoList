@@ -588,7 +588,8 @@ public class TaskListWidget implements Renderable {
 
     /**
      * 构建有触发器任务的悬浮提示行：触发类型 + 带谓语的进度（按触发类型区分），
-     * 收集类（持有量语义）额外附注记，解释进度会随物品消耗回落，避免被误认为异常。
+     * 收集类（持有量语义）额外附注记，解释进度会随物品消耗回落，避免被误认为异常；
+     * 标签 / 变体目标再附一行目标说明（名称 + 目标串 + 成员数），写法非法的目标在此给出红色提示。
      *
      * @param task 任务
      * @return 悬浮提示行；无触发器时为空列表
@@ -608,6 +609,10 @@ public class TaskListWidget implements Renderable {
         if (trigger.getType() == TaskTrigger.Type.ITEM_COLLECT) {
             lines.add(Component.translatable("gui.todolist.trigger.progress.hold_note")
                     .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+        Component targetDetail = com.todolist.client.TriggerTargetSupport.buildTargetDetail(trigger);
+        if (targetDetail != null) {
+            lines.add(targetDetail);
         }
         return lines;
     }

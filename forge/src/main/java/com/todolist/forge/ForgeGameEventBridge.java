@@ -49,6 +49,7 @@ public class ForgeGameEventBridge {
 
     /**
      * 转发物品合成事件，按产物数量推进 CRAFT_ITEM 触发器。
+     * 传入完整产物，使标签目标与带 NBT 的变体目标也能匹配。
      *
      * @param event 物品合成事件
      */
@@ -57,8 +58,7 @@ public class ForgeGameEventBridge {
         if (event.getEntity() instanceof ServerPlayer player) {
             ItemStack crafting = event.getCrafting();
             if (crafting != null && !crafting.isEmpty()) {
-                String itemId = BuiltInRegistries.ITEM.getKey(crafting.getItem()).toString();
-                TaskTriggerService.handleItemCrafted(player, itemId, crafting.getCount());
+                TaskTriggerService.handleItemCrafted(player, crafting);
             }
         }
     }

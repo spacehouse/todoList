@@ -29,6 +29,108 @@ public final class TitleMarkupParserTestMain {
         GuiTestSupport.runTestCase("TitleMarkupParserTestMain.shouldKeepEmptyMarkupAsText", TitleMarkupParserTestMain::shouldKeepEmptyMarkupAsText);
         GuiTestSupport.runTestCase("TitleMarkupParserTestMain.shouldKeepNestedBracketAsText", TitleMarkupParserTestMain::shouldKeepNestedBracketAsText);
         GuiTestSupport.runTestCase("TitleMarkupParserTestMain.shouldBuildConsoleTextAndVisibleLength", TitleMarkupParserTestMain::shouldBuildConsoleTextAndVisibleLength);
+        GuiTestSupport.runTestCase("TitleMarkupParserTestMain.shouldParseTagMarkup", TitleMarkupParserTestMain::shouldParseTagMarkup);
+        GuiTestSupport.runTestCase("TitleMarkupParserTestMain.shouldParseVariantMarkupWithBracketsAndQuotes", TitleMarkupParserTestMain::shouldParseVariantMarkupWithBracketsAndQuotes);
+        GuiTestSupport.runTestCase("TitleMarkupParserTestMain.shouldKeepInvalidVariantAsText", TitleMarkupParserTestMain::shouldKeepInvalidVariantAsText);
+        GuiTestSupport.runTestCase("TitleMarkupParserTestMain.shouldNotLetBrokenMarkupSwallowFollowingOne", TitleMarkupParserTestMain::shouldNotLetBrokenMarkupSwallowFollowingOne);
+    }
+
+    /**
+     * 验证标签标记：带 # 前缀，省略命名空间补 minecraft，ID 大写归一为小写。
+     */
+    private static void shouldParseTagMarkup() {
+        GuiTestSupport.assertEquals(
+                List.of(
+                        TitleSegment.text("收集 "),
+                        TitleSegment.item("#minecraft:planks"),
+                        TitleSegment.text(" ×8")
+                ),
+                TitleMarkupParser.parse("收集 [item:#minecraft:planks] ×8"),
+                "标签标记应解析为标签引用"
+        );
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.item("#minecraft:planks")),
+                TitleMarkupParser.parse("[item:#planks]"),
+                "无命名空间的标签应补 minecraft"
+        );
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.item("#minecraft:planks")),
+                TitleMarkupParser.parse("[item:#Minecraft:PLANKS]"),
+                "标签 ID 大写应归一为小写"
+        );
+        GuiTestSupport.assertEquals(
+                "收集 #minecraft:planks ×8",
+                TitleMarkupParser.toConsoleText("收集 [item:#minecraft:planks] ×8"),
+                "控制台降级应保留标签引用"
+        );
+    }
+
+    /**
+     * 验证变体标记：NBT 内的方括号（附魔列表）与引号内的 } ] 都不会被当作结束符；
+     * 物品 ID 补命名空间，NBT 内容保持原样并规范化。
+     */
+    private static void shouldParseVariantMarkupWithBracketsAndQuotes() {
+        String markup = "[item:minecraft:enchanted_book{StoredEnchantments:[{id:\"minecraft:sharpness\",lvl:5s}]}]";
+        GuiTestSupport.assertEquals(
+                List.of(
+                        TitleSegment.text("收集 "),
+                        TitleSegment.item("minecraft:enchanted_book{StoredEnchantments:[{id:\"minecraft:sharpness\",lvl:5s}]}"),
+                        TitleSegment.text(" ×1")
+                ),
+                TitleMarkupParser.parse("收集 " + markup + " ×1"),
+                "NBT 列表里的 ] 不应提前结束标记"
+        );
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.item("minecraft:stone{display:{Name:\"a}b]c\"}}")),
+                TitleMarkupParser.parse("[item:stone{display:{Name:\"a}b]c\"}}]"),
+                "引号内的 } 与 ] 不应参与配平"
+        );
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.item("minecraft:potion{Potion:\"minecraft:Healing\"}")),
+                TitleMarkupParser.parse("[item:POTION{Potion:\"minecraft:Healing\"}]"),
+                "物品 ID 归一为小写，NBT 内的字符串保持原样"
+        );
+        // 原版规范化对含双引号的字符串改用单引号包裹，而不是输出转义
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.item("minecraft:potion{Potion:'a\"b'}")),
+                TitleMarkupParser.parse("[item:potion{Potion:\"a\\\"b\"}]"),
+                "引号内的转义引号不应结束引号串"
+        );
+    }
+
+    /**
+     * 验证写法错误的变体（SNBT 非法、花括号未闭合、尾部残余）按普通文本保留。
+     */
+    private static void shouldKeepInvalidVariantAsText() {
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.text("坏 [item:minecraft:potion{Potion:}] 标记")),
+                TitleMarkupParser.parse("坏 [item:minecraft:potion{Potion:}] 标记"),
+                "SNBT 语法错误的变体应按普通文本保留"
+        );
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.text("未闭合 [item:minecraft:potion{Potion:\"minecraft:healing\" ×3")),
+                TitleMarkupParser.parse("未闭合 [item:minecraft:potion{Potion:\"minecraft:healing\" ×3"),
+                "花括号未闭合的变体应整段按普通文本保留"
+        );
+        GuiTestSupport.assertEquals(
+                List.of(TitleSegment.text("残余 [item:minecraft:potion{}garbage] 标记")),
+                TitleMarkupParser.parse("残余 [item:minecraft:potion{}garbage] 标记"),
+                "NBT 之后带有残余字符的变体应按普通文本保留"
+        );
+    }
+
+    /**
+     * 验证配平扫描不会让一个旧的非法标记吞掉后面的合法标记（向后兼容原有行为）。
+     */
+    private static void shouldNotLetBrokenMarkupSwallowFollowingOne() {
+        GuiTestSupport.assertEquals(
+                List.of(
+                        TitleSegment.text("[item:a[b] 和 "),
+                        TitleSegment.item("minecraft:stone")
+                ),
+                TitleMarkupParser.parse("[item:a[b] 和 [item:minecraft:stone]"),
+                "旧的非法标记仍应在第一个 ] 处结束，后面的合法标记应正常解析"
+        );
     }
 
     /**

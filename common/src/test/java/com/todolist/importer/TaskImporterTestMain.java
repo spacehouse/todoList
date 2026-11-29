@@ -54,6 +54,8 @@ public final class TaskImporterTestMain {
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectOverLengthDescription", TaskImporterTestMain::shouldRejectOverLengthDescription);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectOverLengthTag", TaskImporterTestMain::shouldRejectOverLengthTag);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectOverLengthTriggerTarget", TaskImporterTestMain::shouldRejectOverLengthTriggerTarget);
+        CommandTestSupport.runTestCase("TaskImporterTestMain.shouldAcceptTagAndVariantTargets", TaskImporterTestMain::shouldAcceptTagAndVariantTargets);
+        CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectTagOrVariantTargetMisuse", TaskImporterTestMain::shouldRejectTagOrVariantTargetMisuse);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldStripUtf8Bom", TaskImporterTestMain::shouldStripUtf8Bom);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectDeeplyNestedJson", TaskImporterTestMain::shouldRejectDeeplyNestedJson);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectWrongTypeFields", TaskImporterTestMain::shouldRejectWrongTypeFields);
@@ -549,17 +551,84 @@ public final class TaskImporterTestMain {
     }
 
     /**
-     * 验证触发器目标超长（超过 H2 trigger_target 列宽 256）被拒绝。
+     * 验证触发器目标超长（超过 H2 trigger_target 列宽）被拒绝。
      */
     private static void shouldRejectOverLengthTriggerTarget() {
         String json = """
                 { "formatVersion": 1, "tasks": [ { "title": "任务", "trigger": { "type": "ITEM_COLLECT",
                   "target": "%s", "targetCount": 1 } } ] }
-                """.formatted("长".repeat(257));
+                """.formatted("长".repeat(TaskImporter.MAX_TRIGGER_TARGET_LENGTH + 1));
         TaskImporter.Result result = TaskImporter.importTasks(json, null);
 
         GuiTestSupport.assertFalse(result.isSuccess(), "超长触发目标应失败");
         GuiTestSupport.assertTrue(result.errors().get(0).contains("trigger.target"), "错误应定位到触发目标字段");
+        GuiTestSupport.assertTrue(result.errors().get(0).contains("exceeds limit"), "超长错误应说明超过长度上限");
+    }
+
+    /**
+     * 验证标签与变体目标可通过导入：写法与 /give 一致，省略命名空间自动补全，NBT 被规范化。
+     */
+    private static void shouldAcceptTagAndVariantTargets() {
+        String json = """
+                { "formatVersion": 1, "tasks": [
+                  { "title": "任意木板", "trigger": { "type": "ITEM_COLLECT", "target": "#minecraft:planks", "targetCount": 8 } },
+                  { "title": "治疗药水", "trigger": { "type": "CRAFT_ITEM", "target": "minecraft:potion{Potion:'minecraft:healing'}", "targetCount": 3 } },
+                  { "title": "省略命名空间", "trigger": { "type": "ITEM_COLLECT", "target": "potion{Potion:'minecraft:healing'}", "targetCount": 1 } },
+                  { "title": "省略命名空间的标签", "trigger": { "type": "ITEM_COLLECT", "target": "#planks", "targetCount": 2 } }
+                ] }
+                """;
+        TaskImporter.Result result = TaskImporter.importTasks(json, null);
+
+        GuiTestSupport.assertTrue(result.isSuccess(), "标签与变体目标应可导入：" + result.errors());
+        GuiTestSupport.assertEquals(4, result.tasks().size(), "应导入四条任务");
+        GuiTestSupport.assertEquals("#minecraft:planks", result.tasks().get(0).getTrigger().getTarget(),
+                "标签目标应原样落库");
+        GuiTestSupport.assertEquals("minecraft:potion{Potion:\"minecraft:healing\"}", result.tasks().get(1).getTrigger().getTarget(),
+                "变体目标的 NBT 应规范化为双引号形式");
+        GuiTestSupport.assertEquals("minecraft:potion{Potion:\"minecraft:healing\"}", result.tasks().get(2).getTrigger().getTarget(),
+                "省略命名空间的变体应补 minecraft");
+        GuiTestSupport.assertEquals("#minecraft:planks", result.tasks().get(3).getTrigger().getTarget(),
+                "省略命名空间的标签应补 minecraft");
+        GuiTestSupport.assertEquals(8, result.tasks().get(0).getTrigger().getTargetCount(), "目标数量应保留");
+    }
+
+    /**
+     * 验证写法错误的目标、以及给非物品类型配标签 / 变体时被拒绝，错误定位到 trigger.target 字段。
+     */
+    private static void shouldRejectTagOrVariantTargetMisuse() {
+        String[] rejectedTargets = {
+                "minecraft:potion{Potion:}",
+                "minecraft:potion{}garbage",
+                "#minecraft:bad tag",
+                "minecraft:Upper_Case{Potion:1}"
+        };
+        for (String target : rejectedTargets) {
+            String json = """
+                    { "formatVersion": 1, "tasks": [ { "title": "任务", "trigger": { "type": "ITEM_COLLECT",
+                      "target": "%s", "targetCount": 1 } } ] }
+                    """.formatted(target.replace("\"", "\\\""));
+            TaskImporter.Result result = TaskImporter.importTasks(json, null);
+            GuiTestSupport.assertFalse(result.isSuccess(), "写法错误的目标应被拒绝：" + target);
+            GuiTestSupport.assertTrue(result.errors().get(0).contains("trigger.target"), "错误应定位到触发目标字段：" + target);
+            GuiTestSupport.assertTrue(result.errors().get(0).contains("invalid syntax"),
+                    "错误应说明写法非法：" + result.errors().get(0));
+        }
+
+        String[][] unsupported = {
+                {"KILL_ENTITY", "#minecraft:zombies"},
+                {"BREAK_BLOCK", "#minecraft:logs"},
+                {"ADVANCEMENT", "minecraft:potion{Potion:'minecraft:healing'}"}
+        };
+        for (String[] pair : unsupported) {
+            String json = """
+                    { "formatVersion": 1, "tasks": [ { "title": "任务", "trigger": { "type": "%s",
+                      "target": "%s", "targetCount": 1 } } ] }
+                    """.formatted(pair[0], pair[1]);
+            TaskImporter.Result result = TaskImporter.importTasks(json, null);
+            GuiTestSupport.assertFalse(result.isSuccess(), "非物品类型不应接受标签 / 变体：" + pair[0]);
+            GuiTestSupport.assertTrue(result.errors().get(0).contains("only supported for ITEM_COLLECT / CRAFT_ITEM"),
+                    "错误应说明仅收集 / 合成类支持：" + result.errors().get(0));
+        }
     }
 
     /**

@@ -2,6 +2,8 @@ package com.todolist.gui;
 
 import com.todolist.client.TriggerTargetSupport;
 import com.todolist.task.TaskTrigger;
+import com.todolist.task.TriggerTarget;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -9,17 +11,24 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
  * 任务触发器编辑界面。
- * 提供触发类型切换、目标资源输入（可打开物品选择器）、目标数量输入，
+ * 提供触发类型切换、目标输入（可打开目标选择器）、目标数量输入，
  * 保存后通过回调交由调用方落库，取消则原样返回父界面。
+ *
+ * <p>收集 / 合成类的目标支持三种写法（见 {@link TriggerTarget}）：物品 ID、{@code #标签}
+ * 与带 NBT 的变体 {@code 物品ID{nbt}}；可从「物品 / 标签 / 背包」三类来源中选择，也可直接手输。
+ * 写法非法或目标形式不受当前类型支持时保存按钮不可用，并在输入框下方给出提示。
  */
 public class TriggerEditScreen extends Screen {
     /** 全部内置触发类型，按按钮轮换顺序排列。 */
     private static final TaskTrigger.Type[] TYPES = TaskTrigger.Type.values();
+    /** 目标说明行里 NBT 摘要的截断长度。 */
+    private static final int ABBREVIATE_LENGTH = 48;
 
     private final Screen parent;
     private final Consumer<TaskTrigger> saveCallback;
@@ -56,7 +65,7 @@ public class TriggerEditScreen extends Screen {
     @Override
     protected void init() {
         int w = Math.max(220, Math.min(320, width - 30));
-        int h = 202;
+        int h = panelHeight();
         int x = (width - w) / 2;
         int y = (height - h) / 2;
 
@@ -75,7 +84,8 @@ public class TriggerEditScreen extends Screen {
         addRenderableWidget(typeButton);
 
         targetField = new EditBox(font, x + 10, y + 80, w - 100, 18, Component.translatable("gui.todolist.trigger.edit.target"));
-        targetField.setMaxLength(256);
+        // 带 NBT 的变体目标可能较长，上限与触发器目标的存储宽度一致
+        targetField.setMaxLength(TriggerTarget.MAX_LENGTH);
         targetField.setValue(target);
         targetField.setResponder(text -> {
             target = text;
@@ -165,18 +175,52 @@ public class TriggerEditScreen extends Screen {
     }
 
     /**
+     * 计算面板高度：底部预留两行提示（目标写法提示与收集范围说明）。
+     *
+     * @return 面板高度
+     */
+    private static int panelHeight() {
+        return 214;
+    }
+
+    /**
+     * 判断当前触发类型是否以物品为目标（收集 / 合成），这两类支持标签与带 NBT 的变体。
+     *
+     * @return 物品类触发类型返回 true
+     */
+    private boolean isItemBasedType() {
+        return selectorKind(type) == ItemSelectorScreen.Kind.ITEM;
+    }
+
+    /**
      * 打开与当前触发类型匹配的目标选择器，选中后回填目标输入框。
+     * 收集 / 合成类的选择器带「物品 / 标签 / 背包」三个来源页签，其余类型为单一来源。
      */
     private void openTargetSelector() {
         if (minecraft == null) {
             return;
         }
-        minecraft.setScreen(new ItemSelectorScreen(this, selectorKind(type), selected -> {
-            target = selected;
-            if (targetField != null) {
-                targetField.setValue(selected);
-            }
-        }, false));
+        ItemSelectorScreen.Kind kind = selectorKind(type);
+        if (kind == ItemSelectorScreen.Kind.ITEM) {
+            List<ItemSelectorScreen.Kind> tabs = List.of(
+                    ItemSelectorScreen.Kind.ITEM, ItemSelectorScreen.Kind.ITEM_TAG, ItemSelectorScreen.Kind.INVENTORY_ITEM);
+            minecraft.setScreen(new ItemSelectorScreen(this, kind, this::applySelectedTarget, false, null, tabs));
+        } else {
+            minecraft.setScreen(new ItemSelectorScreen(this, kind, this::applySelectedTarget, false));
+        }
+    }
+
+    /**
+     * 回填选择器选中的目标并刷新保存按钮。
+     *
+     * @param selected 选中的目标串（物品 ID、#标签 或带 NBT 的变体）
+     */
+    private void applySelectedTarget(String selected) {
+        target = selected;
+        if (targetField != null) {
+            targetField.setValue(selected);
+        }
+        refreshSaveState();
     }
 
     /**
@@ -195,24 +239,35 @@ public class TriggerEditScreen extends Screen {
     }
 
     /**
-     * 根据输入有效性刷新保存按钮状态。
+     * 根据输入有效性刷新保存按钮状态：目标须写法合法，且目标形式受当前触发类型支持
+     * （标签与带 NBT 的变体仅收集 / 合成类可用）。
      */
     private void refreshSaveState() {
         if (saveButton != null) {
-            saveButton.active = !target.trim().isEmpty();
+            saveButton.active = isTargetAcceptable();
         }
     }
 
     /**
-     * 校验输入并回调保存。
+     * 判断当前输入的目标是否可以保存。
+     *
+     * @return 写法合法且类型支持时返回 true
+     */
+    private boolean isTargetAcceptable() {
+        TriggerTarget parsed = TriggerTarget.parse(target);
+        return parsed.isValid() && type != null && TriggerTarget.isSupported(type, parsed);
+    }
+
+    /**
+     * 校验输入并回调保存；目标以规范化后的形式写入（NBT 键按字典序）。
      */
     private void save() {
-        String normalizedTarget = target == null ? "" : target.trim();
-        if (normalizedTarget.isEmpty()) {
+        TriggerTarget parsed = TriggerTarget.parse(target);
+        if (!parsed.isValid() || type == null || !TriggerTarget.isSupported(type, parsed)) {
             return;
         }
         if (saveCallback != null) {
-            saveCallback.accept(new TaskTrigger(type, normalizedTarget, resolveTargetCount(type, parseCount())));
+            saveCallback.accept(new TaskTrigger(type, parsed.text(), resolveTargetCount(type, parseCount())));
         }
         onClose();
     }
@@ -276,7 +331,7 @@ public class TriggerEditScreen extends Screen {
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         renderBackground(context);
         int w = Math.max(220, Math.min(320, width - 30));
-        int h = 202;
+        int h = panelHeight();
         int x = (width - w) / 2;
         int y = (height - h) / 2;
         context.fill(x, y, x + w, y + h, 0xE6161616);
@@ -290,6 +345,10 @@ public class TriggerEditScreen extends Screen {
         if (countField != null && countField.getValue().trim().isEmpty()) {
             context.drawString(font, Component.translatable("gui.todolist.trigger.edit.count_hint"), x + 96, y + 132, 0xFF777777, false);
         }
+        if (isItemBasedType()) {
+            context.drawString(font, Component.translatable("gui.todolist.trigger.edit.target_hint"),
+                    x + 10, y + h - 24, 0xFF777777, false);
+        }
         if (type == TaskTrigger.Type.ITEM_COLLECT) {
             context.drawString(font, Component.translatable("gui.todolist.trigger.edit.collect_scope_hint"), x + 10, y + h - 12, 0xFF777777, false);
         }
@@ -297,8 +356,9 @@ public class TriggerEditScreen extends Screen {
     }
 
     /**
-     * 在目标输入框下方渲染当前目标的本地化名称（如「橡木木板」「石器时代」）。
-     * 解析失败或名称与资源 ID 相同时不渲染，避免重复信息。
+     * 在目标输入框下方渲染当前目标的解析结果：合法时显示本地化名称（如「橡木木板」「任意木板」「治疗药水 II」，
+     * 变体附 NBT 摘要）；写法非法或目标形式不受当前类型支持时改为红色提示。
+     * 名称与输入相同时不渲染，避免重复信息；超宽文本按面板宽度截断。
      *
      * @param context 绘制上下文
      * @param x       面板左上角 x
@@ -310,17 +370,57 @@ public class TriggerEditScreen extends Screen {
         if (trimmed.isEmpty()) {
             return;
         }
+        TriggerTarget parsed = TriggerTarget.parse(trimmed);
+        if (!parsed.isValid()) {
+            drawTargetLine(context, Component.translatable("gui.todolist.trigger.edit.target_invalid", abbreviate(trimmed))
+                    .withStyle(ChatFormatting.RED), x, y, w);
+            return;
+        }
+        if (type != null && !TriggerTarget.isSupported(type, parsed)) {
+            drawTargetLine(context, Component.translatable("gui.todolist.trigger.edit.target_unsupported")
+                    .withStyle(ChatFormatting.RED), x, y, w);
+            return;
+        }
         String displayName = TriggerTargetSupport.resolveTargetDisplayName(type, trimmed);
         if (displayName == null || displayName.isEmpty() || displayName.equals(trimmed)) {
             return;
         }
         String text = "↳ " + displayName;
+        if (parsed.hasNbt()) {
+            // 同名变体（如不同附魔的附魔书）靠 NBT 摘要区分
+            text += "  " + abbreviate(trimmed);
+        }
+        drawTargetLine(context, Component.literal(text), x, y, w);
+    }
+
+    /**
+     * 在目标输入框下方右对齐绘制一行说明，超宽时靠左并按面板宽度截断。
+     *
+     * @param context 绘制上下文
+     * @param line    说明文本
+     * @param x       面板左上角 x
+     * @param y       面板左上角 y
+     * @param w       面板宽度
+     */
+    private void drawTargetLine(GuiGraphics context, Component line, int x, int y, int w) {
+        int maxWidth = w - 20;
+        String text = font.plainSubstrByWidth(line.getString(), maxWidth);
         int textWidth = font.width(text);
         int drawX = x + w - 10 - textWidth;
         if (drawX < x + 10) {
             drawX = x + 10;
         }
-        context.drawString(font, text, drawX, y + 101, 0xFF9CDF9C, false);
+        context.drawString(font, Component.literal(text).withStyle(line.getStyle()), drawX, y + 101, 0xFF9CDF9C, false);
+    }
+
+    /**
+     * 截断过长文本用于提示展示。
+     *
+     * @param text 原文
+     * @return 截断后的文本
+     */
+    private static String abbreviate(String text) {
+        return text.length() <= ABBREVIATE_LENGTH ? text : text.substring(0, ABBREVIATE_LENGTH) + "…";
     }
 
     /**

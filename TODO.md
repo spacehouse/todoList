@@ -6,7 +6,8 @@
 
 ## 进行中
 
-- 【docs】实机验证自动化分层推进（2026-11-28 现状对齐：L1 verify-all 已实跑；L2 selftest 12 场景两档已落地；L3 实机自动冒烟链路定型 v3——版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道，九分支实例级实机冒烟全闭环；剩余 CI 挂接 / real-server 环境），见 `docs/in-progress/verify-automation-plan.md`
+- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（2026-11-29 立项，experimental，验证分支 `verify/1.20.1-feat-trigger-tag-and-variant`）：目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入改为按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。需求准入三问与设计见 `docs/in-progress/feat-trigger-target-tag-and-variant.md`。**2026-11-29 1.20.1 实机 PASS**：selftest 扩至 16 场景（新增 4 个标签 / 变体场景）`pass=16 fail=0`；导入链路、HUD / 编辑器 / 标签页签视觉抽查通过；真实存档 v3→v4 升级备份生成且 184 条存量触发器逐条不变；实机暴露的 4 处名称 / 展示问题已修复并复验
+- 【docs】实机验证自动化分层推进（2026-11-28 现状对齐：L1 verify-all 已实跑；L2 selftest 16 场景两档已落地；L3 实机自动冒烟链路定型 v3——版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道，九分支实例级实机冒烟全闭环；剩余 CI 挂接 / real-server 环境），见 `docs/in-progress/verify-automation-plan.md`
 - 【feat】JEI/EMI 附属模组 jei-for-todolist（2026-11-28 立项，MVP 目标 1.20.1-fabric）：JEI 配方界面「生成 todo 任务」按钮，单条配方一键产出任务导入 JSON，C 双通道落库（MVP 先落文件通道），独立项目 `dev/jei-for-todolist`，见 `docs/in-progress/feat-jei-addon.md`。**2026-11-28 MVP 实机闭环 PASS**（v3 链路：按钮/JSON/导入落库/HUD 任务树全通过，缺陷 D1 title 双包裹、D2 提示路径转义已修）；**同日第二轮四项反馈修复实机复验 PASS**（tooltip 中文化、聊天刷屏改系统 Toast、固定单文件+剪贴板命令、tag 材料加说明；附带修 D4 按钮双回调去抖）；**第三轮直通导入通道 PASS**（单人/LAN 自动直发导入命令，一键落库，剪贴板仅作专用服/无主模组兜底）；**第四轮交互终态 PASS**（触发时机改仅响应松开、去重提示、数量交互定稿为「悬停提示框展示 + 滚轮 ±1 + 点击生成」——附带 mixin 原版 MouseHandler 实现滚轮监听，loom 1.17 需显式启用 legacy mixin AP）
 
 ## 待同步
@@ -25,8 +26,6 @@
 
 - 【feat】支持团队项目任务设置为重复领取 / 重复完成
 - 【feat】支持个人项目跨存档同步
-- 【feat】触发器目标支持物品标签：材料反推生成任务时，多候选配方材料（如箱子可由多种木板合成）按标签记账，任意包含该标签的物品均计入进度，不锁定具体物品；任务标题与展示形式待实施时讨论（实施前需补需求准入三问；来源：JEI 附属材料任务验证中确认的缺口，附属现状按所见变体记录，见 `docs/in-progress/feat-jei-addon.md` §11）
-- 【feat】触发器目标支持带组件 / NBT 的物品变体：可针对具体药水、附魔书等生成任务（现状只能按物品 ID 记账，同类变体无法区分）；目标表示与匹配方式待实施时讨论（实施前需补需求准入三问）
 - 【feat】任务导入网络包（客户端 → 服务端）：新增导入请求包与结果回执包，服务端复用 TaskImporter 从 JSON 文本落库，权限沿用现有 GUI 网络包语义（不经命令权限），使导入对非 OP 玩家、专用服与局域网客机端可用；同时把 executeTaskImport 的落库逻辑抽成公共导入入口，供命令、网络包及后续团队任务导入复用（个人 / 团队由文档内容与服务端校验决定，协议不随导入格式 v2 变化）。来源：JEI 附属投递通道的三个结构性问题——`/todo import` 默认 OP_ONLY 导致非作弊单人世界不可用、服务端须与客户端同进程才能读到导入文件、聊天栏回显（见附属仓库 `jei-for-todoList` 的 `docs/in-progress/feat-jei-addon.md` §8 与 `ROADMAP.md`）。2026-11-29 用户决定先立项、暂不评审；实施前需补需求准入三问
 
 ### 附属 / 外部集成（独立模组或外部工具承载，主模组保持轻量与零第三方依赖）
