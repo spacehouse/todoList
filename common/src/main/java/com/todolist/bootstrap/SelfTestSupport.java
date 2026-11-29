@@ -2,6 +2,15 @@ package com.todolist.bootstrap;
 
 import com.todolist.TodoConstants;
 import com.todolist.TodoListCommon;
+import com.todolist.material.MaterialIngredient;
+import com.todolist.material.MaterialPlan;
+import com.todolist.material.MaterialRecipe;
+import com.todolist.material.MaterialRecipeIndex;
+import com.todolist.material.MaterialResolver;
+import com.todolist.material.MaterialTaskContext;
+import com.todolist.material.MaterialTaskGenerator;
+import com.todolist.material.MaterialTaskMode;
+import com.todolist.material.VanillaMaterialRecipeResolver;
 import com.todolist.storage.H2ConnectionProvider;
 import com.todolist.storage.H2StorageAvailability;
 import com.todolist.task.Task;
@@ -32,6 +41,10 @@ import java.util.function.Consumer;
  * <p>两档场景：控制台档（无需玩家，可在专用服务器控制台执行）与玩家档
  * （需要执行玩家，驱动 {@code TaskTriggerService.handle*} 事件入口）。
  * 所有场景使用独立数据（selftest 前缀任务 + 测试 UUID / 快照恢复），不污染真实数据。
+ *
+ * <p>2026-11-29 随触发器目标扩展（物品标签 / 带 NBT 的变体）新增 4 个场景：
+ * 标签归属、NBT 子集匹配与 {@code Ingredient#toJson()} 的输出形态都依赖真实注册表 / 配方数据，
+ * 离线测试无法覆盖，只能在这里实机断言。
  *
  * <p>边界：本类直调事件入口，验证「事件入口 → 触发引擎 → H2 存储」链路；
  * Mixin 真实注入层（真实合成/掉落）不在此覆盖，由 L1 启动冒烟与视觉抽查兜底。
@@ -112,9 +125,17 @@ public final class SelfTestSupport {
                     SelfTestSupport::caseTriggerMachine),
             new SelfCase("merge-assignee-reset", "领取人变更清零与引擎进度合并", false,
                     SelfTestSupport::caseMergeAssigneeReset),
+            new SelfCase("material-tag-target", "真实配方取回标签身份并生成 #标签 目标", false,
+                    SelfTestSupport::caseMaterialTagTarget),
             // ---- 玩家档（需要执行玩家） ----
             new SelfCase("trigger-collect", "收集触发器：背包塞入即推进并完成", true,
                     SelfTestSupport::caseTriggerCollect),
+            new SelfCase("trigger-tag-collect", "标签收集：任意成员聚合、非成员不计、潜影盒内计入", true,
+                    SelfTestSupport::caseTriggerTagCollect),
+            new SelfCase("trigger-variant-collect", "变体收集：NBT 子集匹配、附魔书子集、裸目标回归", true,
+                    SelfTestSupport::caseTriggerVariantCollect),
+            new SelfCase("trigger-tag-craft", "标签与变体目标被携带 NBT 的合成产物推进", true,
+                    SelfTestSupport::caseTriggerTagCraft),
             new SelfCase("trigger-first-load", "先持有后建触发器应立即完成", true,
                     SelfTestSupport::caseTriggerFirstLoad),
             new SelfCase("trigger-craft", "合成触发器累计语义", true,
@@ -325,6 +346,57 @@ public final class SelfTestSupport {
                 "merge 不应改变一致状态的任务进度");
     }
 
+    /**
+     * 真实配方上取回标签身份：原版箱子配方（8 块任意木板）经解析器应得到带 {@code minecraft:planks}
+     * 标签身份的输入，材料反推生成「收集 #minecraft:planks ×8」。
+     * {@code Ingredient#toJson()} 的输出形态随加载器补丁而异，这一条只能在真实服务端验证。
+     */
+    private static void caseMaterialTagTarget(MinecraftServer server, ServerPlayer player) {
+        net.minecraft.resources.ResourceLocation chestId =
+                new net.minecraft.resources.ResourceLocation("minecraft:chest");
+        net.minecraft.world.item.crafting.Recipe<?> chestRecipe = null;
+        for (net.minecraft.world.item.crafting.Recipe<?> recipe : server.getRecipeManager()
+                .getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)) {
+            if (recipe.getId().equals(chestId)) {
+                chestRecipe = recipe;
+                break;
+            }
+        }
+        check(chestRecipe != null, "未找到原版箱子合成配方 minecraft:chest");
+
+        MaterialRecipe material = new VanillaMaterialRecipeResolver().resolve(chestRecipe, server.registryAccess());
+        check(material != null, "箱子配方应能解析为材料反推的中立模型");
+        long taggedPlanks = material.inputs().stream()
+                .filter(input -> "minecraft:planks".equals(input.tagId())).count();
+        check(taggedPlanks == 8, "箱子配方应有 8 个带 minecraft:planks 标签身份的输入，实际 " + taggedPlanks
+                + "（全部输入：" + describeInputs(material) + "）");
+
+        MaterialRecipeIndex index = new MaterialRecipeIndex();
+        index.add(material);
+        MaterialPlan plan = MaterialResolver.resolve("minecraft:chest", 1, index);
+        List<Task> tasks = MaterialTaskGenerator.generate(plan, "minecraft:chest", 1,
+                MaterialTaskMode.TARGET_WITH_MATERIALS,
+                new MaterialTaskContext(null, Task.Scope.PERSONAL, null, null, null, null));
+        Task planksTask = tasks.stream()
+                .filter(task -> task.getTrigger() != null && "#minecraft:planks".equals(task.getTrigger().getTarget()))
+                .findFirst().orElse(null);
+        check(planksTask != null, "材料反推应生成目标为 #minecraft:planks 的木板收集任务，实际目标："
+                + tasks.stream().map(task -> task.getTrigger() == null ? "-" : task.getTrigger().getTarget()).toList());
+        check(planksTask.getTrigger().getTargetCount() == 8,
+                "木板任务数量应为 8，实际 " + planksTask.getTrigger().getTargetCount());
+        check(planksTask.getTrigger().canMatch(), "标签目标的触发器应可参与匹配");
+    }
+
+    /** 拼接配方输入的诊断描述（标签身份 + 候选数），用于失败详情。 */
+    private static String describeInputs(MaterialRecipe recipe) {
+        StringBuilder builder = new StringBuilder();
+        for (MaterialIngredient input : recipe.inputs()) {
+            builder.append(input.isTagged() ? "#" + input.tagId() : input.representative())
+                    .append("×").append(input.count()).append(' ');
+        }
+        return builder.toString().trim();
+    }
+
     // ==================== 玩家档场景 ====================
 
     private static void caseTriggerCollect(MinecraftServer server, ServerPlayer player) throws Exception {
@@ -484,7 +556,213 @@ public final class SelfTestSupport {
         }
     }
 
+    /**
+     * 标签收集：任意成员物品的数量聚合到同一个目标（橡木 5 + 云杉 3 → 8/8），非成员不计入，
+     * 潜影盒内的成员同样计入（容器只展开一层）。标签归属走真实注册表，离线测试无法覆盖。
+     */
+    private static void caseTriggerTagCollect(MinecraftServer server, ServerPlayer player) throws Exception {
+        Task tagTask = prepareTriggerTask(server, player,
+                new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 8));
+        try {
+            List<ItemStack> backup = snapshotInventory(player);
+            try {
+                player.getInventory().clearContent();
+                player.getInventory().add(new ItemStack(Items.STONE, 64));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, tagTask.getId(), 0, false, "只有非成员物品");
+
+                player.getInventory().add(new ItemStack(Items.OAK_PLANKS, 5));
+                player.getInventory().add(new ItemStack(Items.SPRUCE_PLANKS, 3));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, tagTask.getId(), 8, true, "橡木 5 + 云杉 3 聚合到标签");
+            } finally {
+                restoreInventory(player, backup);
+                TaskTriggerService.selftestInventoryChanged(player);
+            }
+        } finally {
+            cleanupTask(server, player, tagTask.getId());
+        }
+
+        Task boxedTask = prepareTriggerTask(server, player,
+                new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 6));
+        try {
+            List<ItemStack> backup = snapshotInventory(player);
+            try {
+                player.getInventory().clearContent();
+                player.getInventory().add(shulkerBoxContaining("minecraft:birch_planks", 6));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, boxedTask.getId(), 6, true, "潜影盒内的白桦木板");
+            } finally {
+                restoreInventory(player, backup);
+                TaskTriggerService.selftestInventoryChanged(player);
+            }
+        } finally {
+            cleanupTask(server, player, boxedTask.getId());
+        }
+    }
+
+    /**
+     * 变体收集：只计入 NBT 满足目标子集的物品堆（治疗药水不计迅捷药水）；
+     * 附魔书按子集匹配（「锋利 V」匹配带额外附魔的书，不匹配只有耐久的书）；
+     * 不带 NBT 的裸目标仍计入该物品的任意变体（回归）。
+     */
+    private static void caseTriggerVariantCollect(MinecraftServer server, ServerPlayer player) throws Exception {
+        List<ItemStack> backup = snapshotInventory(player);
+        try {
+            player.getInventory().clearContent();
+
+            Task potionTask = prepareTriggerTask(server, player, new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT,
+                    "minecraft:potion{Potion:\"minecraft:healing\"}", 3));
+            try {
+                player.getInventory().add(potion("minecraft:swiftness", 3));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, potionTask.getId(), 0, false, "只有迅捷药水");
+
+                player.getInventory().add(potion("minecraft:healing", 2));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, potionTask.getId(), 2, false, "迅捷 3 + 治疗 2");
+
+                player.getInventory().add(potion("minecraft:healing", 1));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, potionTask.getId(), 3, true, "治疗药水累计 3");
+            } finally {
+                cleanupTask(server, player, potionTask.getId());
+            }
+
+            Task bookTask = prepareTriggerTask(server, player, new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT,
+                    "minecraft:enchanted_book{StoredEnchantments:[{id:\"minecraft:sharpness\",lvl:5s}]}", 1));
+            try {
+                player.getInventory().clearContent();
+                player.getInventory().add(enchantedBook("minecraft:unbreaking", 3));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, bookTask.getId(), 0, false, "只有耐久附魔书");
+
+                player.getInventory().add(enchantedBook("minecraft:sharpness", 5, "minecraft:unbreaking", 3));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, bookTask.getId(), 1, true, "锋利 V + 耐久 III 的附魔书");
+            } finally {
+                cleanupTask(server, player, bookTask.getId());
+            }
+
+            Task plainTask = prepareTriggerTask(server, player,
+                    new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion", 10));
+            try {
+                player.getInventory().clearContent();
+                player.getInventory().add(potion("minecraft:healing", 4));
+                player.getInventory().add(potion("minecraft:swiftness", 6));
+                TaskTriggerService.selftestInventoryChanged(player);
+                TaskTriggerService.flushForPlayer(player);
+                assertStoredProgress(server, player, plainTask.getId(), 10, true, "裸目标计入任意变体");
+            } finally {
+                cleanupTask(server, player, plainTask.getId());
+            }
+        } finally {
+            restoreInventory(player, backup);
+            TaskTriggerService.selftestInventoryChanged(player);
+        }
+    }
+
+    /**
+     * 携带 NBT 的合成事件：标签目标被任意成员产物推进而精确目标不受影响；
+     * 变体目标只被 NBT 满足的产物推进，其他变体与不带 NBT 的产物都不推进。
+     */
+    private static void caseTriggerTagCraft(MinecraftServer server, ServerPlayer player) throws Exception {
+        Task tagTask = prepareTriggerTask(server, player,
+                new TaskTrigger(TaskTrigger.Type.CRAFT_ITEM, "#minecraft:planks", 4));
+        Task exactTask = prepareTriggerTask(server, player,
+                new TaskTrigger(TaskTrigger.Type.CRAFT_ITEM, "minecraft:oak_planks", 4));
+        try {
+            TaskTriggerService.selftestItemCrafted(player, new ItemStack(Items.SPRUCE_PLANKS, 4));
+            TaskTriggerService.flushForPlayer(player);
+            assertStoredProgress(server, player, tagTask.getId(), 4, true, "合成云杉木板推进标签目标");
+            assertStoredProgress(server, player, exactTask.getId(), 0, false, "其他成员不推进精确目标");
+
+            TaskTriggerService.selftestItemCrafted(player, new ItemStack(Items.OAK_PLANKS, 4));
+            TaskTriggerService.flushForPlayer(player);
+            assertStoredProgress(server, player, exactTask.getId(), 4, true, "合成橡木木板推进精确目标");
+        } finally {
+            cleanupTask(server, player, tagTask.getId());
+            cleanupTask(server, player, exactTask.getId());
+        }
+
+        Task variantTask = prepareTriggerTask(server, player, new TaskTrigger(TaskTrigger.Type.CRAFT_ITEM,
+                "minecraft:potion{Potion:\"minecraft:healing\"}", 2));
+        try {
+            TaskTriggerService.selftestItemCrafted(player, potion("minecraft:swiftness", 1));
+            TaskTriggerService.selftestItemCrafted(player, new ItemStack(Items.POTION, 1));
+            TaskTriggerService.flushForPlayer(player);
+            assertStoredProgress(server, player, variantTask.getId(), 0, false, "其他变体与无 NBT 产物不推进");
+
+            TaskTriggerService.selftestItemCrafted(player, potion("minecraft:healing", 2));
+            TaskTriggerService.flushForPlayer(player);
+            assertStoredProgress(server, player, variantTask.getId(), 2, true, "NBT 满足的产物推进变体目标");
+        } finally {
+            cleanupTask(server, player, variantTask.getId());
+        }
+    }
+
     // ==================== 场景辅助 ====================
+
+    /**
+     * 构造一瓶指定效果的药水（NBT 与酿造产物一致）。
+     *
+     * @param effect 药水效果资源 ID
+     * @param count  数量
+     * @return 药水物品堆
+     */
+    private static ItemStack potion(String effect, int count) {
+        ItemStack stack = new ItemStack(Items.POTION, count);
+        stack.getOrCreateTag().putString("Potion", effect);
+        return stack;
+    }
+
+    /**
+     * 构造一本带若干附魔的附魔书。
+     *
+     * @param enchantments 交替的「附魔资源 ID（字符串）、等级（整数）」序列
+     * @return 附魔书物品堆
+     */
+    private static ItemStack enchantedBook(Object... enchantments) {
+        net.minecraft.nbt.ListTag stored = new net.minecraft.nbt.ListTag();
+        for (int i = 0; i + 1 < enchantments.length; i += 2) {
+            net.minecraft.nbt.CompoundTag entry = new net.minecraft.nbt.CompoundTag();
+            entry.putString("id", String.valueOf(enchantments[i]));
+            entry.putShort("lvl", ((Number) enchantments[i + 1]).shortValue());
+            stored.add(entry);
+        }
+        ItemStack stack = new ItemStack(Items.ENCHANTED_BOOK);
+        stack.getOrCreateTag().put("StoredEnchantments", stored);
+        return stack;
+    }
+
+    /**
+     * 构造一个内部装有指定物品的潜影盒（方块实体 NBT，与游戏内存档形态一致）。
+     *
+     * @param itemId 内部物品资源 ID
+     * @param count  内部物品数量
+     * @return 潜影盒物品堆
+     */
+    private static ItemStack shulkerBoxContaining(String itemId, int count) {
+        net.minecraft.nbt.CompoundTag slot = new net.minecraft.nbt.CompoundTag();
+        slot.putByte("Slot", (byte) 0);
+        slot.putString("id", itemId);
+        slot.putByte("Count", (byte) count);
+        net.minecraft.nbt.ListTag items = new net.minecraft.nbt.ListTag();
+        items.add(slot);
+        net.minecraft.nbt.CompoundTag blockEntity = new net.minecraft.nbt.CompoundTag();
+        blockEntity.put("Items", items);
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.getOrCreateTag().put("BlockEntityTag", blockEntity);
+        return box;
+    }
 
     /**
      * 在玩家个人空间创建一个挂触发器的 selftest 任务并落库（场景 finally 里 cleanupTask 清理）。

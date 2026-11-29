@@ -24,6 +24,61 @@ public final class TaskTriggerTestMain {
         GuiTestSupport.runTestCase("TaskTriggerTestMain.shouldRoundTripTriggerInsideTaskNbt", TaskTriggerTestMain::shouldRoundTripTriggerInsideTaskNbt);
         GuiTestSupport.runTestCase("TaskTriggerTestMain.shouldParseTypeWithFallback", TaskTriggerTestMain::shouldParseTypeWithFallback);
         GuiTestSupport.runTestCase("TaskTriggerTestMain.shouldTreatInvalidTriggerAsAbsent", TaskTriggerTestMain::shouldTreatInvalidTriggerAsAbsent);
+        GuiTestSupport.runTestCase("TaskTriggerTestMain.shouldRoundTripTagAndVariantTargets", TaskTriggerTestMain::shouldRoundTripTagAndVariantTargets);
+        GuiTestSupport.runTestCase("TaskTriggerTestMain.shouldExposeMatchabilityWithoutDroppingData", TaskTriggerTestMain::shouldExposeMatchabilityWithoutDroppingData);
+    }
+
+    /**
+     * 验证标签目标与带 NBT 的变体目标经任务 NBT 往返后保持一致，且写法不同但内容相同的目标被视为相等。
+     */
+    private static void shouldRoundTripTagAndVariantTargets() {
+        Task task = new Task("收集 任意木板", "收集 [item:#minecraft:planks] ×8");
+        task.setTrigger(new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 8));
+        TaskTrigger restored = Task.fromNbt(task.toNbt()).getTrigger();
+        GuiTestSupport.assertEquals("#minecraft:planks", restored.getTarget(), "标签目标往返后应保持 # 前缀");
+        GuiTestSupport.assertTrue(restored.getTargetSpec().isTag(), "往返后仍应识别为标签目标");
+
+        TaskTrigger variant = new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT,
+                "minecraft:potion{Potion:\"minecraft:healing\",display:{Name:\"x\"}}", 3);
+        variant.setProgress(1);
+        TaskTrigger variantRestored = TaskTrigger.fromNbt(variant.toNbt());
+        GuiTestSupport.assertEquals(variant, variantRestored, "变体目标 NBT 往返应保留全部字段");
+        GuiTestSupport.assertEquals(1, variantRestored.getProgress(), "变体目标往返后进度应保留");
+        GuiTestSupport.assertTrue(variantRestored.getTargetSpec().hasNbt(), "往返后仍应带 NBT 要求");
+
+        TaskTrigger reordered = new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT,
+                "minecraft:potion{display:{Name:\"x\"},Potion:\"minecraft:healing\"}", 3);
+        reordered.setProgress(1);
+        GuiTestSupport.assertEquals(variant, reordered, "NBT 键顺序不同的相同内容应规范化为同一个目标");
+        GuiTestSupport.assertEquals(variant.hashCode(), reordered.hashCode(), "相同内容的目标哈希应一致");
+    }
+
+    /**
+     * 验证可匹配性：裸目标可匹配；类型不支持的目标形式与写法非法的目标不可匹配，
+     * 但仍是有效触发器（任务反序列化时不会被剔除，避免静默丢数据）。
+     */
+    private static void shouldExposeMatchabilityWithoutDroppingData() {
+        TaskTrigger plain = new TaskTrigger(TaskTrigger.Type.KILL_ENTITY, "minecraft:zombie", 1);
+        GuiTestSupport.assertTrue(plain.canMatch(), "裸资源 ID 目标应可匹配");
+
+        TaskTrigger tagForUnsupportedType = new TaskTrigger(TaskTrigger.Type.KILL_ENTITY, "#minecraft:zombies", 1);
+        GuiTestSupport.assertTrue(tagForUnsupportedType.isValid(), "类型不支持的标签目标仍是有效触发器");
+        GuiTestSupport.assertFalse(tagForUnsupportedType.canMatch(), "击杀类不支持标签目标，不应可匹配");
+
+        TaskTrigger malformed = new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion{Potion:", 1);
+        GuiTestSupport.assertTrue(malformed.isValid(), "写法非法的目标仍是有效触发器");
+        GuiTestSupport.assertEquals("minecraft:potion{Potion:", malformed.getTarget(), "写法非法的目标应保留原文");
+        GuiTestSupport.assertFalse(malformed.canMatch(), "写法非法的目标不应可匹配");
+
+        CompoundTag nbt = new CompoundTag();
+        nbt.putString("title", "写法非法的触发任务");
+        nbt.putString("description", "");
+        nbt.putString("priority", "MEDIUM");
+        nbt.putLong("createdAt", 1L);
+        CompoundTag triggerTag = malformed.toNbt();
+        nbt.put("trigger", triggerTag);
+        Task restored = Task.fromNbt(nbt);
+        GuiTestSupport.assertTrue(restored.hasTrigger(), "写法非法的目标在任务反序列化时不应被剔除");
     }
 
     /**

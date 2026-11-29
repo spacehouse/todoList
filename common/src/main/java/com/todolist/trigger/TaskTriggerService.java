@@ -28,7 +28,9 @@ import java.util.UUID;
  *
  * 设计要点：
  * - 所有事件入口调度到服务端主线程，与 GUI 替换式保存串行执行，消除并发竞态；
- * - 桶级内存缓存 + type+target 倒排索引，事件路径零 SQL；
+ * - 桶级内存缓存 + type+物品ID 倒排索引，标签目标另表存放，事件路径零 SQL；
+ * - 目标形式见 {@link com.todolist.task.TriggerTarget}：裸物品 ID / {@code #标签} / {@code 物品ID{nbt}} 变体，
+ *   三者共用同一套匹配判定（标签归属 + NBT 子集）；
  * - 进度只改内存，3 秒防抖统一落库，完成瞬间立即落库；
  * - 客户端推送与落库解耦：进度变化按 250ms 短节流用内存快照推送，HUD 无需等待落库；
  * - 其他路径保存任务前必须调用 {@link #mergeTriggerStateInto} 合并引擎侧进度，
@@ -48,6 +50,8 @@ public final class TaskTriggerService {
     private static final String ITEM_ID_KEY = "id";
     /** 物品 NBT 中的数量键名。 */
     private static final String ITEM_COUNT_KEY = "Count";
+    /** 容器内容条目中物品 NBT 的键名。 */
+    private static final String ITEM_TAG_KEY = "tag";
     /** NBT 列表类型 ID。 */
     private static final int NBT_LIST_TYPE = 9;
     /** NBT 复合类型 ID。 */
@@ -65,7 +69,7 @@ public final class TaskTriggerService {
      * @param entityId 被击杀实体资源 ID
      */
     public static void handleEntityKilled(ServerPlayer player, String entityId) {
-        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.KILL_ENTITY, entityId, 1));
+        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.KILL_ENTITY, entityId, null, 1));
     }
 
     /**
@@ -75,7 +79,7 @@ public final class TaskTriggerService {
      * @param blockId  方块资源 ID
      */
     public static void handleBlockBroken(ServerPlayer player, String blockId) {
-        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.BREAK_BLOCK, blockId, 1));
+        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.BREAK_BLOCK, blockId, null, 1));
     }
 
     /**
@@ -86,7 +90,23 @@ public final class TaskTriggerService {
      * @param count   本次合成产物数量
      */
     public static void handleItemCrafted(ServerPlayer player, String itemId, int count) {
-        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, count));
+        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, null, count));
+    }
+
+    /**
+     * 处理玩家合成物品事件（携带完整产物），推进 CRAFT_ITEM 触发器。
+     * 产物的 NBT 参与匹配，使带 NBT 的变体目标与标签目标同样能被合成事件推进。
+     *
+     * @param player  合成者
+     * @param product 合成产物；只读取物品 ID、NBT 与数量，不会被修改
+     */
+    public static void handleItemCrafted(ServerPlayer player, ItemStack product) {
+        if (product == null || product.isEmpty()) {
+            return;
+        }
+        String itemId = BuiltInRegistries.ITEM.getKey(product.getItem()).toString();
+        dispatch(player, bucket -> advanceMatchingTasks(
+                player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, product.getTag(), Math.max(1, product.getCount())));
     }
 
     /**
@@ -96,7 +116,7 @@ public final class TaskTriggerService {
      * @param advancementId  进度资源 ID
      */
     public static void handleAdvancementAwarded(ServerPlayer player, String advancementId) {
-        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.ADVANCEMENT, advancementId, 1));
+        dispatch(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.ADVANCEMENT, advancementId, null, 1));
     }
 
     /**
@@ -300,22 +320,38 @@ public final class TaskTriggerService {
 
     /** selftest 专用：同步驱动合成事件推进。 */
     public static void selftestItemCrafted(ServerPlayer player, String itemId, int count) {
-        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, count));
+        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, null, count));
+    }
+
+    /**
+     * selftest 专用：同步驱动合成事件推进，携带完整产物（含 NBT）。
+     * 与平台桥接层的真实调用形态一致，用于覆盖标签目标与带 NBT 的变体目标的匹配。
+     *
+     * @param player  合成者
+     * @param product 合成产物
+     */
+    public static void selftestItemCrafted(ServerPlayer player, ItemStack product) {
+        if (product == null || product.isEmpty()) {
+            return;
+        }
+        String itemId = BuiltInRegistries.ITEM.getKey(product.getItem()).toString();
+        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(
+                player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, product.getTag(), Math.max(1, product.getCount())));
     }
 
     /** selftest 专用：同步驱动破坏方块事件推进。 */
     public static void selftestBlockBroken(ServerPlayer player, String blockId) {
-        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.BREAK_BLOCK, blockId, 1));
+        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.BREAK_BLOCK, blockId, null, 1));
     }
 
     /** selftest 专用：同步驱动击杀事件推进。 */
     public static void selftestEntityKilled(ServerPlayer player, String entityId) {
-        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.KILL_ENTITY, entityId, 1));
+        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.KILL_ENTITY, entityId, null, 1));
     }
 
     /** selftest 专用：同步驱动进度达成事件推进。 */
     public static void selftestAdvancementAwarded(ServerPlayer player, String advancementId) {
-        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.ADVANCEMENT, advancementId, 1));
+        runPersonalEventDirect(player, bucket -> advanceMatchingTasks(player, bucket, TaskTrigger.Type.ADVANCEMENT, advancementId, null, 1));
     }
 
     /**
@@ -534,30 +570,49 @@ public final class TaskTriggerService {
     /**
      * 推进桶内匹配的累加型触发器（KILL/BREAK/CRAFT/ADVANCEMENT）。
      *
-     * @param player 事件玩家
-     * @param bucket 目标桶
-     * @param type   触发类型
-     * @param target 目标资源 ID
-     * @param amount 本次增量
+     * @param player   事件玩家
+     * @param bucket   目标桶
+     * @param type     触发类型
+     * @param target   事件目标资源 ID
+     * @param eventNbt 事件物品的 NBT；非物品事件或物品无 NBT 时为 null
+     * @param amount   本次增量
      */
-    private static void advanceMatchingTasks(ServerPlayer player, CachedBucket bucket, TaskTrigger.Type type, String target, int amount) {
-        for (Task task : advanceMatchingTasksByUuid(player.getUUID().toString(), bucket, type, target, amount)) {
+    private static void advanceMatchingTasks(ServerPlayer player, CachedBucket bucket, TaskTrigger.Type type,
+                                             String target, CompoundTag eventNbt, int amount) {
+        for (Task task : advanceMatchingTasksByUuid(player.getUUID().toString(), bucket, type, target, eventNbt, amount)) {
             completeTask(player, bucket, task);
         }
     }
 
     /**
+     * 按玩家 UUID 推进匹配的累加型触发器（事件不带 NBT）。
+     *
+     * @param playerUuid 事件玩家 UUID
+     * @param bucket     目标桶
+     * @param type       触发类型
+     * @param target     事件目标资源 ID
+     * @param amount     本次增量
+     * @return 本轮达标的任务列表
+     */
+    static List<Task> advanceMatchingTasksByUuid(String playerUuid, CachedBucket bucket, TaskTrigger.Type type, String target, int amount) {
+        return advanceMatchingTasksByUuid(playerUuid, bucket, type, target, null, amount);
+    }
+
+    /**
      * 按玩家 UUID 推进匹配的累加型触发器（纯判定逻辑，不依赖 MC 运行时对象）。
+     * 候选 = 索引中物品 ID 相同的任务 ∪ 同类型的标签目标任务，再逐个按目标形式与 NBT 子集过滤。
      * 返回本轮达标的任务（已置完成并移出索引），由调用方负责落库与推送。
      *
      * @param playerUuid 事件玩家 UUID
      * @param bucket     目标桶
      * @param type       触发类型
-     * @param target     目标资源 ID
+     * @param target     事件目标资源 ID
+     * @param eventNbt   事件物品的 NBT；无 NBT 时为 null
      * @param amount     本次增量
      * @return 本轮达标的任务列表
      */
-    static List<Task> advanceMatchingTasksByUuid(String playerUuid, CachedBucket bucket, TaskTrigger.Type type, String target, int amount) {
+    static List<Task> advanceMatchingTasksByUuid(String playerUuid, CachedBucket bucket, TaskTrigger.Type type,
+                                                 String target, CompoundTag eventNbt, int amount) {
         if (target == null || target.isEmpty()) {
             return List.of();
         }
@@ -565,12 +620,16 @@ public final class TaskTriggerService {
         // 直接遍历索引内的实时列表会在下一次迭代抛出 ConcurrentModificationException，
         // 导致整个事件回调中断（不落库、不推送，表现就是"任务不完成、进度也不变"）。
         List<Task> candidates = new ArrayList<>(bucket.find(type, target));
+        candidates.addAll(bucket.findTagged(type));
         List<Task> completed = new ArrayList<>();
         for (Task task : candidates) {
             if (!canPlayerAdvanceByUuid(playerUuid, task)) {
                 continue;
             }
             TaskTrigger trigger = task.getTrigger();
+            if (!trigger.matchesEvent(target, eventNbt, bucket.tagMembership())) {
+                continue;
+            }
             if (trigger.addProgress(amount)) {
                 task.setCompleted(true);
                 bucket.markDirty(task);
@@ -595,11 +654,7 @@ public final class TaskTriggerService {
         if (probe.isEmpty()) {
             return;
         }
-        Set<String> targets = new HashSet<>();
-        for (Task task : probe) {
-            targets.add(task.getTrigger().getTarget());
-        }
-        Map<String, Integer> heldCounts = countHeldItems(player, targets);
+        Map<String, Integer> heldCounts = countHeldItems(player, probe, bucket.tagMembership());
         for (Task task : recalculateItemCollectByUuid(player.getUUID().toString(), heldCounts, bucket)) {
             completeTask(player, bucket, task);
         }
@@ -649,25 +704,34 @@ public final class TaskTriggerService {
      * @param candidates 输出收集容器
      */
     private static void collectItemTargets(CachedBucket bucket, TaskTrigger.Type type, String playerUuid, List<Task> candidates) {
-        for (List<Task> group : bucket.index().values()) {
-            for (Task task : group) {
-                if (task.getTrigger().getType() == type && canPlayerAdvanceByUuid(playerUuid, task)) {
-                    candidates.add(task);
-                }
+        bucket.forEachIndexed(task -> {
+            if (task.getTrigger().getType() == type && canPlayerAdvanceByUuid(playerUuid, task)) {
+                candidates.add(task);
             }
-        }
+        });
     }
 
     /**
-     * 一次遍历玩家库存统计目标物品持有量。
+     * 一次遍历玩家库存，按全部收集目标统计持有量。
      * 除背包槽位本身外，还会展开容器类物品（潜影盒、模组背包等）的内部内容。
+     * 每个物品堆会同时与精确目标、带 NBT 的变体目标、标签目标匹配，命中即累加。
      *
-     * @param player  目标玩家
-     * @param targets 待统计物品资源 ID 集合
-     * @return 资源 ID 到持有数量的映射
+     * @param player         目标玩家
+     * @param probe          待重算的收集任务（桶内玩家可推进的全部收集任务）
+     * @param tagMembership  标签归属判定器
+     * @return 目标串到持有数量的映射
      */
-    private static Map<String, Integer> countHeldItems(ServerPlayer player, Set<String> targets) {
-        Map<String, Integer> counts = new HashMap<>();
+    private static Map<String, Integer> countHeldItems(ServerPlayer player, List<Task> probe,
+                                                       java.util.function.BiPredicate<String, String> tagMembership) {
+        Set<String> seenTargets = new HashSet<>();
+        List<TaskTrigger> targets = new ArrayList<>();
+        for (Task task : probe) {
+            TaskTrigger trigger = task.getTrigger();
+            if (trigger != null && trigger.canMatch() && seenTargets.add(trigger.getTarget())) {
+                targets.add(trigger);
+            }
+        }
+        HeldItemTally tally = new HeldItemTally(targets, tagMembership);
         net.minecraft.world.entity.player.Inventory inventory = player.getInventory();
         int size = inventory.getContainerSize();
         for (int slot = 0; slot < size; slot++) {
@@ -675,33 +739,16 @@ public final class TaskTriggerService {
             if (stack == null || stack.isEmpty()) {
                 continue;
             }
-            mergeHeldItem(counts, targets, stack);
+            tally.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getTag(), stack.getCount());
             if (stack.getItem() instanceof BlockItem) {
-                mergeContainerContents(stack.getTagElement(BLOCK_ENTITY_TAG_KEY), targets, counts);
+                tally.addContainerContents(stack.getTagElement(BLOCK_ENTITY_TAG_KEY));
             }
         }
-        return counts;
+        return tally.snapshot();
     }
 
     /**
-     * 累加单个物品堆中命中目标集合的数量。
-     *
-     * @param counts  统计结果累加目标
-     * @param targets 待统计物品资源 ID 集合
-     * @param stack   待统计物品堆
-     */
-    private static void mergeHeldItem(Map<String, Integer> counts, Set<String> targets, ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            return;
-        }
-        String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        if (targets.contains(itemId)) {
-            counts.merge(itemId, stack.getCount(), Integer::sum);
-        }
-    }
-
-    /**
-     * 统计容器类物品（如潜影盒、模组背包）内部的物品数量。
+     * 统计容器类物品（如潜影盒、模组背包）内部的物品数量，按精确物品 ID 聚合。
      * 只展开一层：容器内再嵌套的容器按物品本身计数，其内部内容不再递归展开。
      *
      * @param blockEntityTag 容器物品的方块实体 NBT，可为 null
@@ -709,6 +756,20 @@ public final class TaskTriggerService {
      * @param counts         统计结果累加目标
      */
     static void mergeContainerContents(CompoundTag blockEntityTag, Set<String> targets, Map<String, Integer> counts) {
+        forEachContainerItem(blockEntityTag, (itemId, nbt, count) -> {
+            if (targets.contains(itemId)) {
+                counts.merge(itemId, count, Integer::sum);
+            }
+        });
+    }
+
+    /**
+     * 遍历容器内容条目（只展开一层），对每条「物品 ID + NBT + 数量」执行给定动作。
+     *
+     * @param blockEntityTag 容器物品的方块实体 NBT，可为 null
+     * @param consumer       条目消费动作
+     */
+    private static void forEachContainerItem(CompoundTag blockEntityTag, ContainerItemConsumer consumer) {
         if (blockEntityTag == null || !blockEntityTag.contains(CONTAINER_ITEMS_KEY, NBT_LIST_TYPE)) {
             return;
         }
@@ -717,10 +778,121 @@ public final class TaskTriggerService {
             CompoundTag entry = items.getCompound(i);
             String itemId = entry.getString(ITEM_ID_KEY);
             int count = entry.getByte(ITEM_COUNT_KEY) & 0xFF;
-            if (itemId.isEmpty() || count <= 0 || !targets.contains(itemId)) {
+            if (itemId.isEmpty() || count <= 0) {
                 continue;
             }
-            counts.merge(itemId, count, Integer::sum);
+            consumer.accept(itemId, entry.getCompound(ITEM_TAG_KEY), count);
+        }
+    }
+
+    /**
+     * 容器内容条目消费动作。
+     */
+    @FunctionalInterface
+    private interface ContainerItemConsumer {
+        /**
+         * 处理一条容器内容。
+         *
+         * @param itemId 物品资源 ID
+         * @param nbt    物品 NBT，无 NBT 时为空复合
+         * @param count  数量
+         */
+        void accept(String itemId, CompoundTag nbt, int count);
+    }
+
+    /**
+     * 持有量统计器：把背包与容器内的物品堆按触发目标聚合为「目标串 → 持有数量」。
+     * 精确目标与变体目标按物品 ID 分桶，标签目标逐个判定归属（同一次统计内缓存归属结果）。
+     * 包级可见供同包离线测试直接构造场景。
+     */
+    static final class HeldItemTally {
+        private final Map<String, List<TaskTrigger>> exactByItemId = new HashMap<>();
+        private final List<TaskTrigger> tagged = new ArrayList<>();
+        private final java.util.function.BiPredicate<String, String> tagMembership;
+        private final Map<String, Boolean> membershipCache = new HashMap<>();
+        private final Map<String, Integer> counts = new HashMap<>();
+
+        /**
+         * 创建统计器。
+         *
+         * @param targets        待统计的触发目标（重复目标串只保留首个；不可匹配的目标被忽略）
+         * @param tagMembership  标签归属判定器；为 null 时标签目标永不命中
+         */
+        HeldItemTally(java.util.Collection<TaskTrigger> targets,
+                      java.util.function.BiPredicate<String, String> tagMembership) {
+            this.tagMembership = tagMembership;
+            if (targets == null) {
+                return;
+            }
+            for (TaskTrigger trigger : targets) {
+                if (trigger == null || !trigger.canMatch()) {
+                    continue;
+                }
+                if (trigger.getTargetSpec().isTag()) {
+                    tagged.add(trigger);
+                } else {
+                    exactByItemId.computeIfAbsent(trigger.getTargetSpec().id(), ignored -> new ArrayList<>()).add(trigger);
+                }
+            }
+        }
+
+        /**
+         * 记入一个物品堆，命中全部匹配的目标。
+         *
+         * @param itemId 物品资源 ID
+         * @param nbt    物品 NBT；无 NBT 时为 null
+         * @param count  数量，非正数忽略
+         */
+        void add(String itemId, CompoundTag nbt, int count) {
+            if (itemId == null || itemId.isEmpty() || count <= 0) {
+                return;
+            }
+            List<TaskTrigger> exact = exactByItemId.get(itemId);
+            if (exact != null) {
+                for (TaskTrigger trigger : exact) {
+                    if (trigger.matchesNbtOnly(nbt)) {
+                        counts.merge(trigger.getTarget(), count, Integer::sum);
+                    }
+                }
+            }
+            for (TaskTrigger trigger : tagged) {
+                if (!trigger.matchesNbtOnly(nbt) || !isMember(trigger.getTargetSpec().id(), itemId)) {
+                    continue;
+                }
+                counts.merge(trigger.getTarget(), count, Integer::sum);
+            }
+        }
+
+        /**
+         * 记入容器物品（如潜影盒）的内部内容，只展开一层。
+         *
+         * @param blockEntityTag 容器物品的方块实体 NBT，可为 null
+         */
+        void addContainerContents(CompoundTag blockEntityTag) {
+            forEachContainerItem(blockEntityTag, this::add);
+        }
+
+        /**
+         * 返回当前的持有量快照。
+         *
+         * @return 目标串到持有数量的映射
+         */
+        Map<String, Integer> snapshot() {
+            return counts;
+        }
+
+        /**
+         * 判定标签归属，同一次统计内相同「标签 + 物品」只查询一次。
+         *
+         * @param tagId  标签资源 ID
+         * @param itemId 物品资源 ID
+         * @return 属于该标签时返回 true
+         */
+        private boolean isMember(String tagId, String itemId) {
+            if (tagMembership == null) {
+                return false;
+            }
+            return membershipCache.computeIfAbsent(tagId + '\u0000' + itemId, ignored -> tagMembership.test(tagId, itemId));
         }
     }
 
@@ -845,6 +1017,10 @@ public final class TaskTriggerService {
         private final UUID playerUuid;
         private final List<Task> tasks;
         private final Map<String, List<Task>> triggerIndex = new HashMap<>();
+        /** 标签目标另表存放：触发类型 → 任务列表（精确索引的键是物品 ID，放不下 #标签）。 */
+        private final Map<TaskTrigger.Type, List<Task>> taggedIndex = new HashMap<>();
+        /** 标签归属判定器：运行时走注册表，离线测试注入固定关系。 */
+        private final java.util.function.BiPredicate<String, String> tagMembership;
         /** 引擎推进过进度、等待增量落库的任务 ID 集合。 */
         private final Set<String> dirtyTaskIds = new HashSet<>();
         private boolean dirty;
@@ -852,17 +1028,40 @@ public final class TaskTriggerService {
         private long lastPushTime = System.currentTimeMillis();
 
         /**
-         * 创建桶缓存并按触发器建立索引。
+         * 创建桶缓存并按触发器建立索引，标签归属走运行时注册表。
          *
          * @param key        桶键
          * @param playerUuid 个人桶玩家 UUID，团队桶为 null
          * @param tasks      桶内任务列表
          */
         CachedBucket(String key, UUID playerUuid, List<Task> tasks) {
+            this(key, playerUuid, tasks, ItemTagMembership::contains);
+        }
+
+        /**
+         * 创建桶缓存并按触发器建立索引。
+         *
+         * @param key            桶键
+         * @param playerUuid     个人桶玩家 UUID，团队桶为 null
+         * @param tasks          桶内任务列表
+         * @param tagMembership  标签归属判定器：（标签 ID, 物品 ID）→ 是否属于该标签
+         */
+        CachedBucket(String key, UUID playerUuid, List<Task> tasks,
+                     java.util.function.BiPredicate<String, String> tagMembership) {
             this.key = key;
             this.playerUuid = playerUuid;
             this.tasks = new ArrayList<>(tasks);
+            this.tagMembership = tagMembership;
             rebuildIndex();
+        }
+
+        /**
+         * 返回本桶使用的标签归属判定器。
+         *
+         * @return 标签归属判定器
+         */
+        java.util.function.BiPredicate<String, String> tagMembership() {
+            return tagMembership;
         }
 
         /**
@@ -930,17 +1129,24 @@ public final class TaskTriggerService {
         }
 
         /**
-         * 重建触发器倒排索引（仅收录未完成的有效触发任务）。
+         * 重建触发器倒排索引（仅收录未完成、且目标可匹配的有效触发任务）。
+         * 精确目标与变体目标按「类型 + 物品 ID」进倒排索引，标签目标按类型进标签表；
+         * 目标不可匹配（写法非法、或类型不支持标签 / NBT）的任务不收录，保留在任务列表里等待玩家修正。
          * 父任务同样收录：父任务挂触发器时完成态由触发器决定（触发器优先），
          * 聚合逻辑会跳过这类父任务（见 {@code TaskManager#syncParentCompletionStates}）。
          */
         private void rebuildIndex() {
             triggerIndex.clear();
+            taggedIndex.clear();
             for (Task task : tasks) {
-                if (!task.hasTrigger() || task.isCompleted()) {
+                if (!task.hasTrigger() || task.isCompleted() || !task.getTrigger().canMatch()) {
                     continue;
                 }
-                triggerIndex.computeIfAbsent(indexKey(task.getTrigger()), ignored -> new ArrayList<>()).add(task);
+                if (task.getTrigger().getTargetSpec().isTag()) {
+                    taggedIndex.computeIfAbsent(task.getTrigger().getType(), ignored -> new ArrayList<>()).add(task);
+                } else {
+                    triggerIndex.computeIfAbsent(indexKey(task.getTrigger()), ignored -> new ArrayList<>()).add(task);
+                }
             }
         }
 
@@ -948,11 +1154,21 @@ public final class TaskTriggerService {
          * 查询匹配的触发任务列表。
          *
          * @param type   触发类型
-         * @param target 目标资源 ID
-         * @return 匹配任务列表（可能为空）
+         * @param target 事件物品 / 实体 / 方块资源 ID
+         * @return 物品 ID 相同的任务列表（不含标签目标，可能为空）
          */
         List<Task> find(TaskTrigger.Type type, String target) {
             return triggerIndex.getOrDefault(type.name() + '\u0000' + target, List.of());
+        }
+
+        /**
+         * 查询指定类型下全部未完成的标签目标任务。
+         *
+         * @param type 触发类型
+         * @return 标签目标任务列表（可能为空）
+         */
+        List<Task> findTagged(TaskTrigger.Type type) {
+            return taggedIndex.getOrDefault(type, List.of());
         }
 
         /**
@@ -983,6 +1199,11 @@ public final class TaskTriggerService {
                     }
                 }
             }
+            for (Task task : taggedIndex.getOrDefault(type, List.of())) {
+                if (playerUuid == null || canPlayerAdvanceByUuid(playerUuid, task)) {
+                    return true;
+                }
+            }
             return false;
         }
 
@@ -995,7 +1216,15 @@ public final class TaskTriggerService {
             if (!task.hasTrigger()) {
                 return;
             }
-            List<Task> group = triggerIndex.get(indexKey(task.getTrigger()));
+            TaskTrigger trigger = task.getTrigger();
+            if (trigger.getTargetSpec().isTag()) {
+                List<Task> group = taggedIndex.get(trigger.getType());
+                if (group != null) {
+                    group.remove(task);
+                }
+                return;
+            }
+            List<Task> group = triggerIndex.get(indexKey(trigger));
             if (group != null) {
                 group.remove(task);
             }
@@ -1057,22 +1286,31 @@ public final class TaskTriggerService {
         }
 
         /**
-         * 生成触发器索引键。
+         * 生成触发器索引键：类型 + 物品 ID（标签目标不进此索引，见 {@link #taggedIndex}）。
          *
          * @param trigger 触发器
          * @return 索引键
          */
         private static String indexKey(TaskTrigger trigger) {
-            return trigger.getType().name() + '\u0000' + trigger.getTarget();
+            return trigger.getType().name() + '\u0000' + trigger.getTargetSpec().id();
         }
 
         /**
-         * 返回索引视图（仅内部重算遍历使用）。
+         * 对索引内的全部未完成任务（含标签目标任务）执行动作。
          *
-         * @return 索引映射
+         * @param action 逐任务动作
          */
-        private Map<String, List<Task>> index() {
-            return triggerIndex;
+        private void forEachIndexed(java.util.function.Consumer<Task> action) {
+            for (List<Task> group : triggerIndex.values()) {
+                for (Task task : group) {
+                    action.accept(task);
+                }
+            }
+            for (List<Task> group : taggedIndex.values()) {
+                for (Task task : group) {
+                    action.accept(task);
+                }
+            }
         }
 
         /**

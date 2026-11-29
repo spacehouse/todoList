@@ -174,7 +174,8 @@ public final class H2SchemaUpgrader {
         return List.of(
                 new NoopUpgradeStep(0, 1),
                 new TaskSubtaskColumnsUpgradeStep(1, 2),
-                new TaskTriggerColumnsUpgradeStep(2, 3)
+                new TaskTriggerColumnsUpgradeStep(2, 3),
+                new TriggerTargetLengthUpgradeStep(3, 4)
         );
     }
 
@@ -260,6 +261,25 @@ public final class H2SchemaUpgrader {
                 statement.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS trigger_target VARCHAR(256)");
                 statement.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS trigger_count INT NOT NULL DEFAULT 1");
                 statement.execute("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS trigger_progress INT NOT NULL DEFAULT 0");
+            }
+        }
+    }
+
+    /**
+     * 放宽 tasks.trigger_target 列宽，支持从 v3 升级到 v4。
+     * 触发器目标新增「#物品标签」与「物品ID{nbt} 变体」写法后，带 NBT 的目标可能超过原来的 256 字符。
+     */
+    private record TriggerTargetLengthUpgradeStep(int fromVersion, int toVersion) implements SchemaUpgradeStep {
+        /**
+         * 执行 trigger_target 列宽升级。
+         *
+         * @param connection H2 连接
+         * @throws SQLException SQL 执行失败时抛出
+         */
+        @Override
+        public void upgrade(Connection connection) throws SQLException {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE tasks ALTER COLUMN trigger_target VARCHAR(2048)");
             }
         }
     }

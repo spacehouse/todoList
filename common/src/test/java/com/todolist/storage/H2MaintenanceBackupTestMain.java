@@ -4,6 +4,7 @@ import com.todolist.config.ModConfig;
 import com.todolist.gui.testsupport.GuiTestSupport;
 import com.todolist.platform.DataPathProvider;
 import com.todolist.task.Task;
+import com.todolist.task.TaskTrigger;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +38,7 @@ public final class H2MaintenanceBackupTestMain {
         GuiTestSupport.runTestCase("H2MaintenanceBackupTestMain.shouldCreateBackupOnStartWhenEnabled", H2MaintenanceBackupTestMain::shouldCreateBackupOnStartWhenEnabled);
         GuiTestSupport.runTestCase("H2MaintenanceBackupTestMain.shouldReportH2Health", H2MaintenanceBackupTestMain::shouldReportH2Health);
         GuiTestSupport.runTestCase("H2MaintenanceBackupTestMain.shouldUpgradeOldSchemaWithBackup", H2MaintenanceBackupTestMain::shouldUpgradeOldSchemaWithBackup);
+        GuiTestSupport.runTestCase("H2MaintenanceBackupTestMain.shouldWidenTriggerTargetColumnWhenUpgradingFromV3", H2MaintenanceBackupTestMain::shouldWidenTriggerTargetColumnWhenUpgradingFromV3);
         GuiTestSupport.runTestCase("H2MaintenanceBackupTestMain.shouldMarkUnavailableWhenSchemaUpgradeFails", H2MaintenanceBackupTestMain::shouldMarkUnavailableWhenSchemaUpgradeFails);
         GuiTestSupport.runTestCase("H2MaintenanceBackupTestMain.shouldRejectWritesDuringMaintenance", H2MaintenanceBackupTestMain::shouldRejectWritesDuringMaintenance);
         GuiTestSupport.runTestCase("H2MaintenanceBackupTestMain.shouldRejectConcurrentMaintenance", H2MaintenanceBackupTestMain::shouldRejectConcurrentMaintenance);
@@ -305,6 +307,56 @@ public final class H2MaintenanceBackupTestMain {
             );
         } catch (Exception exception) {
             throw new IllegalStateException("验证 H2 schema 升级备份时发生异常", exception);
+        } finally {
+            cleanup(tempGameDir);
+        }
+    }
+
+    /**
+     * 验证 v3 存量库升级时 trigger_target 列被真正放宽（而不只是版本号前进）：
+     * 先把列还原成 256 的旧宽度并标记为 v3，升级后超过旧上限的目标可以落库并原样读回。
+     */
+    private static void shouldWidenTriggerTargetColumnWhenUpgradingFromV3() {
+        Path tempGameDir = null;
+        try {
+            tempGameDir = prepareTempGameDir("todolist-h2-widen-target-");
+            H2ConnectionProvider provider = new H2ConnectionProvider();
+            new H2StorageBootstrap().ensureReady();
+            try (Connection connection = provider.openConnection();
+                 Statement statement = connection.createStatement()) {
+                statement.execute("ALTER TABLE tasks ALTER COLUMN trigger_target VARCHAR(256)");
+            }
+            writeSchemaVersion(provider, "3");
+            H2StorageBootstrap.resetDatabaseState(provider.getDatabaseBasePath());
+
+            new H2StorageBootstrap().ensureReady();
+
+            GuiTestSupport.assertEquals(H2SchemaInitializer.SCHEMA_VERSION, readSchemaVersion(provider), "v3 库应升级到当前版本");
+            GuiTestSupport.assertTrue(
+                    hasBackupWithPrefix("schema-upgrade-v3-to-v" + H2SchemaInitializer.SCHEMA_VERSION),
+                    "v3 升级前应创建备份"
+            );
+
+            String enchantment = "{id:\"minecraft:sharpness\",lvl:5s}";
+            String longTarget = "minecraft:enchanted_book{StoredEnchantments:["
+                    + String.join(",", java.util.Collections.nCopies(8, enchantment)) + "]}";
+            GuiTestSupport.assertTrue(longTarget.length() > 256, "测试目标应超过旧列宽 256，实际长度 " + longTarget.length());
+            Task task = new Task("超长触发目标", "");
+            task.setId("widen-target-task");
+            task.setTrigger(new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, longTarget, 1));
+            H2TaskStore store = new H2TaskStore();
+            store.saveLocalTasks(List.of(task));
+
+            boolean found = false;
+            for (Task loaded : store.loadLocalTasks()) {
+                if ("widen-target-task".equals(loaded.getId())) {
+                    found = true;
+                    GuiTestSupport.assertEquals(longTarget, loaded.getTrigger().getTarget(), "超过旧列宽的目标应原样读回");
+                }
+            }
+            GuiTestSupport.assertTrue(found, "升级后应能读回带超长目标的任务");
+        } catch (Exception exception) {
+            throw new IllegalStateException("验证 H2 trigger_target 列宽升级时发生异常", exception);
         } finally {
             cleanup(tempGameDir);
         }

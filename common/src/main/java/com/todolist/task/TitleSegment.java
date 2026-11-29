@@ -2,7 +2,8 @@ package com.todolist.task;
 
 /**
  * 标题分段模型，描述任务标题解析后的最小渲染单元。
- * TEXT 段携带原文文本；ITEM 段携带游戏内物品资源 ID，由渲染层决定图标与名称展示。
+ * TEXT 段携带原文文本；ITEM 段携带游戏内目标引用（裸物品资源 ID、{@code #标签} 或带 NBT 的变体，
+ * 见 {@link TriggerTarget}），由渲染层决定图标与名称展示。
  */
 public final class TitleSegment {
     /**
@@ -36,7 +37,7 @@ public final class TitleSegment {
     /**
      * 创建物品引用段。
      *
-     * @param itemId 物品资源 ID
+     * @param itemId 目标引用（裸物品资源 ID、#标签 或带 NBT 的变体）
      * @return 物品分段
      */
     public static TitleSegment item(String itemId) {
@@ -53,7 +54,7 @@ public final class TitleSegment {
     }
 
     /**
-     * 返回分段值：TEXT 段为原文，ITEM 段为资源 ID。
+     * 返回分段值：TEXT 段为原文，ITEM 段为目标引用。
      *
      * @return 分段值
      */
