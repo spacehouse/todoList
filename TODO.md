@@ -12,6 +12,7 @@
 ## 待同步
 
 - 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：验证分支 `verify/1.20.1-feat-trigger-tag-and-variant` 已合入 1.20.1 主线（merge `a936f61`，2026-11-29）。目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。**1.20.1 fabric 与 forge 实机 PASS**（selftest 16/16、真实存档升级后存量触发器逐条不变）；**待同步至 1.20.x / 1.21.1 / 1.21.x / 1.21.9-11 / 26.1.x / 26.2 / 26.3 / 26.x**——注意 1.20.5+ 与 1.21+ 的物品变体是 DataComponent 而非 NBT，目标后缀语法与 `Ingredient` 取标签方式需按各版本另行适配。设计见 `docs/in-progress/feat-trigger-target-tag-and-variant.md`
+- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：2026-11-29 在 1.20.1 主线完成，**Fabric / Forge 实机 PASS**（selftest 17/17，真实 H2 数据逐字节回基线）。新增 `todolist:import_tasks` / `import_tasks_chunked` / `import_tasks_result` 三通道（长请求复用团队任务分块），服务端复用 `TaskImporter` 从 JSON 文本落库、**不检查命令权限**（沿用 GUI 网络包语义），回执携带成功计数 / 结果码 / 字段错误明细；`executeTaskImport` 的解析、项目归属与落库逻辑抽为 `TaskImportService`，命令与网络包共用（命令路径显式项目新增归属校验，他人个人项目返回 `project_not_allowed`）；客户端 API `ClientImportSupport.requestImport` + 回执监听供 JEI 附属切换投递通道，真实跨端发送待附属切换后补验。**待同步至 1.20.x / 1.21.1 / 1.21.x / 1.21.9-11 / 26.1.x / 26.2 / 26.3 / 26.x**。设计见 `docs/in-progress/feat-task-import-network-packet.md`
 
 > 2026-11-08：本批功能（触发器全链路、材料反推、物品标题、selftest、H2 TCP 整体移除、多版本 HUD/Toast 修复）已全部同步至五条维护分支并实机验证通过；
 > H2 TCP 移除不再等待 CurseForge 对 1.4.2 的审核结果，随 1.4.3 发布直接取代；
@@ -25,7 +26,6 @@
 
 - 【feat】支持团队项目任务设置为重复领取 / 重复完成
 - 【feat】支持个人项目跨存档同步
-- 【feat】任务导入网络包（客户端 → 服务端）：新增导入请求包与结果回执包，服务端复用 TaskImporter 从 JSON 文本落库，权限沿用现有 GUI 网络包语义（不经命令权限），使导入对非 OP 玩家、专用服与局域网客机端可用；同时把 executeTaskImport 的落库逻辑抽成公共导入入口，供命令、网络包及后续团队任务导入复用（个人 / 团队由文档内容与服务端校验决定，协议不随导入格式 v2 变化）。来源：JEI 附属投递通道的三个结构性问题——`/todo import` 默认 OP_ONLY 导致非作弊单人世界不可用、服务端须与客户端同进程才能读到导入文件、聊天栏回显（见附属仓库 `jei-for-todoList` 的 `docs/in-progress/feat-jei-addon.md` §8 与 `ROADMAP.md`）。2026-11-29 用户决定先立项、暂不评审；实施前需补需求准入三问
 
 ### 附属 / 外部集成（独立模组或外部工具承载，主模组保持轻量与零第三方依赖）
 

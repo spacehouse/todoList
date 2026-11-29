@@ -1,7 +1,7 @@
 # docs 目录索引
 
 > `docs/` 按状态分类存放，目录口径与根目录 `TODO.md` 的分区（进行中 / 待同步 / 计划中 / 已完成 / 已废弃）对应，每份文档标注其对应的 TODO 条目。
-> 文档正文内的「状态：」行以文档自身为准；本索引记录整理时点（2026-11-28）的核对结论，含状态行滞后项。
+> 文档正文内的「状态：」行以文档自身为准；本索引记录整理时点（2026-11-29）的核对结论，含状态行滞后项。
 > 各版本分支 docs 目录基本同构，个别分支独有文档已用「（仅 xx 分支）」标注。
 
 ## 目录结构
@@ -41,7 +41,8 @@ docs/
 
 - `feat-jei-addon.md`：JEI/EMI 附属模组 jei-for-todolist（独立项目 `dev/jei-for-todolist`），2026-11-28 立项，MVP 目标 1.20.1-fabric；需求准入三问、方案决策与逐轮实机记录见文档。
 - `feat-trigger-target-tag-and-variant.md`：触发器目标支持物品标签与带 NBT 的物品变体（2026-11-29 立项，experimental）；目标沿用 `/give` 语法、NBT 子集匹配、tag 图标轮换与「任意xxx」标题、H2 schema v4。已在验证分支完成并合入 1.20.1 主线（merge `a936f61`），待同步其余分支。
-- `verify-automation-plan.md`：L1 verify-all 已实跑（2026-10-26）；L2 已以 selftest 16 场景两档落地（2026-11-29 由 12 扩展，原 GameTest 路线未走）；L3 实机自动冒烟链路定型 v3（2026-11-22，版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道），2026-11-28 补验 26.2 / 26.3 后九分支实例级实机冒烟全闭环。剩余 CI 挂接 / real-server 环境见文档 §5。
+- `feat-task-import-network-packet.md`：任务导入网络包（客户端 → 服务端，2026-11-29 立项并完成，experimental）；新增导入请求 / 分块 / 回执三通道，服务端复用 `TaskImporter` 从 JSON 文本落库且不检查命令权限；命令与网络包共用 `TaskImportService`，客户端 API `ClientImportSupport` 供 JEI 附属切换投递通道。1.20.1 Fabric / Forge 实机 PASS（selftest 17/17），待同步其余分支。
+- `verify-automation-plan.md`：L1 verify-all 已实跑（2026-10-26）；L2 已以 selftest 17 场景两档落地（2026-11-29 由 12 扩展至 16，同日晚随导入网络包增至 17，原 GameTest 路线未走）；L3 实机自动冒烟链路定型 v3（2026-11-22，版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道），2026-11-28 补验 26.2 / 26.3 后九分支实例级实机冒烟全闭环。剩余 CI 挂接 / real-server 环境见文档 §5。
 
 ## planned/（计划中）
 

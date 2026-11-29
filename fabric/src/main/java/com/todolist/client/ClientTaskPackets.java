@@ -2,6 +2,7 @@ package com.todolist.client;
 
 import com.todolist.TodoListMod;
 import com.todolist.gui.TodoScreen;
+import com.todolist.network.TaskImportPackets;
 import com.todolist.network.TaskPacketChunking;
 import com.todolist.network.TaskPackets;
 import com.todolist.platform.DataPathProvider;
@@ -94,6 +95,37 @@ public class ClientTaskPackets {
                 AdvancementCatalog.apply(namespaceAtReceive, entries);
                 TodoListMod.LOGGER.info("Received {} advancements from server catalog", entries.size());
             });
+        });
+
+        ClientPlayNetworking.registerGlobalReceiver(TaskImportPackets.IMPORT_TASKS_RESULT_ID, (client, handler, buf, responseSender) -> {
+            TaskImportPackets.Receipt receipt;
+            try {
+                receipt = TaskImportPackets.readReceipt(buf);
+            } catch (RuntimeException exception) {
+                TodoListMod.LOGGER.warn("Dropping malformed task import receipt: {}", exception.getMessage());
+                return;
+            }
+            client.execute(() -> ClientImportSupport.dispatchReceipt(receipt));
+        });
+
+        ClientImportSupport.setRequestSender(new ClientImportSupport.RequestSender() {
+            /**
+             * 服务端注册了导入通道时才允许发送。
+             */
+            @Override
+            public boolean canSend() {
+                return ClientPlayNetworking.canSend(TaskImportPackets.IMPORT_TASKS_ID)
+                        || ClientPlayNetworking.canSend(TaskImportPackets.IMPORT_TASKS_CHUNKED_ID);
+            }
+
+            /**
+             * 按负载大小自动选择单包或分块通道发送导入请求。
+             */
+            @Override
+            public void send(String json, String projectSelector) {
+                TaskImportPackets.sendRequest(json, projectSelector,
+                        ClientPlayNetworking::send, ClientPlayNetworking::canSend);
+            }
         });
     }
 

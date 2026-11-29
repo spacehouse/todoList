@@ -1,5 +1,6 @@
 package com.todolist.forge.network;
 
+import com.todolist.network.TaskImportPackets;
 import com.todolist.network.TaskPackets;
 
 /**
@@ -15,6 +16,12 @@ public final class ForgeTaskPacketRegistrar {
      */
     public static void register() {
         TaskPackets.setServerPacketSender(ForgeNetworkBridge::sendToPlayer);
+        TaskImportPackets.setServerPacketSender(ForgeNetworkBridge::sendToPlayer);
+
+        ForgeNetworkBridge.registerServerReceiver(TaskImportPackets.IMPORT_TASKS_ID, (server, player, handler, buf, responseSender) ->
+                TaskImportPackets.onImportTasksPacket(server, player, buf));
+        ForgeNetworkBridge.registerServerReceiver(TaskImportPackets.IMPORT_TASKS_CHUNKED_ID, (server, player, handler, buf, responseSender) ->
+                TaskImportPackets.onImportTasksChunkedPacket(server, player, buf));
 
         ForgeNetworkBridge.registerServerReceiver(TaskPackets.REPLACE_TASKS_ID, (server, player, handler, buf, responseSender) ->
                 TaskPackets.onReplaceTasksPacket(server, player, buf));
