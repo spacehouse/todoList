@@ -63,6 +63,18 @@ public final class TaskImportPacketIntegrationTestMain {
                     TaskImportPacketIntegrationTestMain::shouldSendClientRequestByPayloadSize);
             runCase("shouldDispatchReceiptToListeners",
                     TaskImportPacketIntegrationTestMain::shouldDispatchReceiptToListeners);
+            runCase("shouldImportTeamTasksWithScopeTeam",
+                    TaskImportPacketIntegrationTestMain::shouldImportTeamTasksWithScopeTeam);
+            runCase("shouldRequireExplicitTeamProject",
+                    TaskImportPacketIntegrationTestMain::shouldRequireExplicitTeamProject);
+            runCase("shouldRejectTeamScopeWithPersonalProject",
+                    TaskImportPacketIntegrationTestMain::shouldRejectTeamScopeWithPersonalProject);
+            runCase("shouldRejectPersonalDocumentIntoTeamProject",
+                    TaskImportPacketIntegrationTestMain::shouldRejectPersonalDocumentIntoTeamProject);
+            runCase("shouldRejectTeamMemberWithoutCreatePermission",
+                    TaskImportPacketIntegrationTestMain::shouldRejectTeamMemberWithoutCreatePermission);
+            runCase("shouldAllowTeamMemberImportWhenMemberCreateAllowed",
+                    TaskImportPacketIntegrationTestMain::shouldAllowTeamMemberImportWhenMemberCreateAllowed);
         } finally {
             TaskImportPackets.setServerPacketSender(null);
             ClientImportSupport.setRequestSender(null);
@@ -395,6 +407,243 @@ public final class TaskImportPacketIntegrationTestMain {
     }
 
     /**
+     * v2 团队文档经网络包导入团队项目：团队桶追加、广播同步、个人桶不变。
+     */
+    private static void shouldImportTeamTasksWithScopeTeam() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        CommandBootstrapIntegrationTestMain.TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000911", "packet-team-importer", false);
+        CommandBootstrapIntegrationTestMain.TestMinecraftServer server =
+                CommandBootstrapIntegrationTestMain.createServer(player);
+        Project project = CommandBootstrapIntegrationTestMain.addTeamProject(
+                player, "packet-team-import", "团队导入项目");
+
+        ReceiptCapture receipts = new ReceiptCapture();
+        TaskSyncCapture syncs = new TaskSyncCapture();
+        TaskImportPackets.setServerPacketSender(receipts);
+        TaskPackets.setServerPacketSender(syncs);
+        try {
+            sendImportPacket(server, player, teamImportJson("A"), "packet-team-import");
+
+            TaskImportPackets.Receipt receipt = receipts.singleReceipt("团队导入应产生一条回执");
+            GuiTestSupport.assertTrue(receipt.success(), "团队导入应成功");
+            GuiTestSupport.assertEquals(TaskImportPackets.CODE_SUCCESS, receipt.code(), "成功回执码应为 ok");
+            GuiTestSupport.assertEquals("packet-team-import", receipt.projectId(), "回执应带回团队项目 ID");
+            GuiTestSupport.assertEquals(2, receipt.total(), "团队导入任务数应为 2");
+            GuiTestSupport.assertEquals(1, receipt.parentCount(), "团队导入顶层任务数应为 1");
+            GuiTestSupport.assertEquals(1, receipt.subtaskCount(), "团队导入子任务数应为 1");
+
+            List<Task> teamTasks = TodoListCommon.getTaskStorage().loadTeamTasks();
+            GuiTestSupport.assertEquals(2, teamTasks.size(), "团队桶应写入 2 条任务");
+            Task parent = findByTitle(teamTasks, "团队父任务-A");
+            Task child = findByTitle(teamTasks, "团队子任务-A");
+            GuiTestSupport.assertNotNull(parent, "团队导入父任务未落库");
+            GuiTestSupport.assertNotNull(child, "团队导入子任务未落库");
+            GuiTestSupport.assertEquals(Task.Scope.TEAM, parent.getScope(), "任务作用域应为 TEAM");
+            GuiTestSupport.assertEquals(project.getId(), parent.getProjectId(), "任务应落到指定团队项目");
+            GuiTestSupport.assertEquals(player.getUUID().toString(), parent.getCreatorUuid(),
+                    "团队任务创建者应为发包玩家");
+            GuiTestSupport.assertTrue(parent.getAssigneeUuid() == null || parent.getAssigneeUuid().isEmpty(),
+                    "导入任务不应自动指派");
+            GuiTestSupport.assertEquals(parent.getId(), child.getParentTaskId(), "团队子任务应挂接父任务");
+            GuiTestSupport.assertEquals(0, CommandBootstrapIntegrationTestMain.loadPersonalTasks(player).size(),
+                    "团队导入不应写入个人桶");
+            GuiTestSupport.assertEquals(1, syncs.channels.size(), "团队导入成功后应广播一次团队任务");
+            GuiTestSupport.assertEquals(TaskPackets.TEAM_SYNC_TASKS_ID, syncs.channels.get(0),
+                    "团队任务应走团队同步通道");
+            GuiTestSupport.assertEquals(2, syncs.taskLists.get(0).size(), "广播应携带 2 条团队任务");
+        } finally {
+            TaskImportPackets.setServerPacketSender(null);
+            TaskPackets.setServerPacketSender(null);
+        }
+    }
+
+    /**
+     * 团队文档未指定项目时应返回 project_required，且不落团队桶。
+     */
+    private static void shouldRequireExplicitTeamProject() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        CommandBootstrapIntegrationTestMain.TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000912", "packet-team-required", false);
+        CommandBootstrapIntegrationTestMain.TestMinecraftServer server =
+                CommandBootstrapIntegrationTestMain.createServer(player);
+
+        ReceiptCapture receipts = new ReceiptCapture();
+        TaskImportPackets.setServerPacketSender(receipts);
+        try {
+            sendImportPacket(server, player, teamImportJson("B"), null);
+
+            TaskImportPackets.Receipt receipt = receipts.singleReceipt("缺少团队项目应产生一条回执");
+            GuiTestSupport.assertFalse(receipt.success(), "未指定团队项目的团队导入不应成功");
+            GuiTestSupport.assertEquals(TaskImportPackets.CODE_PROJECT_REQUIRED, receipt.code(),
+                    "应返回 project_required");
+            GuiTestSupport.assertEquals(0, TodoListCommon.getTaskStorage().loadTeamTasks().size(),
+                    "失败时团队桶不得变化");
+        } finally {
+            TaskImportPackets.setServerPacketSender(null);
+        }
+    }
+
+    /**
+     * 团队文档指定个人项目时应返回 scope_mismatch。
+     */
+    private static void shouldRejectTeamScopeWithPersonalProject() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        CommandBootstrapIntegrationTestMain.TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000913", "packet-scope-mismatch", false);
+        CommandBootstrapIntegrationTestMain.TestMinecraftServer server =
+                CommandBootstrapIntegrationTestMain.createServer(player);
+        CommandBootstrapIntegrationTestMain.addOwnedPersonalProject(player, "packet-personal-target", "个人目标项目");
+
+        ReceiptCapture receipts = new ReceiptCapture();
+        TaskImportPackets.setServerPacketSender(receipts);
+        try {
+            sendImportPacket(server, player, teamImportJson("C"), "packet-personal-target");
+
+            TaskImportPackets.Receipt receipt = receipts.singleReceipt("作用域不一致应产生一条回执");
+            GuiTestSupport.assertFalse(receipt.success(), "团队文档导入个人项目不应成功");
+            GuiTestSupport.assertEquals(TaskImportPackets.CODE_SCOPE_MISMATCH, receipt.code(),
+                    "应返回 scope_mismatch");
+            GuiTestSupport.assertEquals(0, TodoListCommon.getTaskStorage().loadTeamTasks().size(),
+                    "失败时团队桶不得变化");
+            GuiTestSupport.assertEquals(0, CommandBootstrapIntegrationTestMain.loadPersonalTasks(player).size(),
+                    "失败时个人桶不得变化");
+        } finally {
+            TaskImportPackets.setServerPacketSender(null);
+        }
+    }
+
+    /**
+     * 个人作用域文档（v1 / v2 缺省）指定团队项目时应返回 project_not_personal。
+     */
+    private static void shouldRejectPersonalDocumentIntoTeamProject() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        CommandBootstrapIntegrationTestMain.TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000914", "packet-personal-into-team", false);
+        CommandBootstrapIntegrationTestMain.TestMinecraftServer server =
+                CommandBootstrapIntegrationTestMain.createServer(player);
+        CommandBootstrapIntegrationTestMain.addTeamProject(player, "packet-team-target", "团队目标项目");
+
+        ReceiptCapture receipts = new ReceiptCapture();
+        TaskImportPackets.setServerPacketSender(receipts);
+        try {
+            sendImportPacket(server, player,
+                    "{ \"formatVersion\": 1, \"tasks\": [ { \"title\": \"个人文档任务\" } ] }",
+                    "packet-team-target");
+
+            TaskImportPackets.Receipt receipt = receipts.singleReceipt("个人文档导入团队项目应产生一条回执");
+            GuiTestSupport.assertFalse(receipt.success(), "个人文档导入团队项目不应成功");
+            GuiTestSupport.assertEquals(TaskImportPackets.CODE_PROJECT_NOT_PERSONAL, receipt.code(),
+                    "应返回 project_not_personal");
+            GuiTestSupport.assertEquals(0, TodoListCommon.getTaskStorage().loadTeamTasks().size(),
+                    "失败时团队桶不得变化");
+        } finally {
+            TaskImportPackets.setServerPacketSender(null);
+        }
+    }
+
+    /**
+     * 团队普通成员在 allowMemberCreate=false 时导入被拒绝。
+     */
+    private static void shouldRejectTeamMemberWithoutCreatePermission() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        CommandBootstrapIntegrationTestMain.TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000915", "packet-team-member-no-create", false);
+        CommandBootstrapIntegrationTestMain.TestMinecraftServer server =
+                CommandBootstrapIntegrationTestMain.createServer(player);
+        addTeamProjectWithMember(player, "packet-team-no-create", "禁止成员创建项目", false);
+
+        ReceiptCapture receipts = new ReceiptCapture();
+        TaskImportPackets.setServerPacketSender(receipts);
+        try {
+            sendImportPacket(server, player, teamImportJson("D"), "packet-team-no-create");
+
+            TaskImportPackets.Receipt receipt = receipts.singleReceipt("成员无创建权限应产生一条回执");
+            GuiTestSupport.assertFalse(receipt.success(), "无创建权限的成员不应导入成功");
+            GuiTestSupport.assertEquals(TaskImportPackets.CODE_PROJECT_NOT_ALLOWED, receipt.code(),
+                    "应返回 project_not_allowed");
+            GuiTestSupport.assertEquals(0, TodoListCommon.getTaskStorage().loadTeamTasks().size(),
+                    "失败时团队桶不得变化");
+        } finally {
+            TaskImportPackets.setServerPacketSender(null);
+        }
+    }
+
+    /**
+     * 团队普通成员在 allowMemberCreate=true 时可以导入，任务默认未指派。
+     */
+    private static void shouldAllowTeamMemberImportWhenMemberCreateAllowed() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        CommandBootstrapIntegrationTestMain.TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000916", "packet-team-member-create", false);
+        CommandBootstrapIntegrationTestMain.TestMinecraftServer server =
+                CommandBootstrapIntegrationTestMain.createServer(player);
+        Project project = addTeamProjectWithMember(player, "packet-team-create", "允许成员创建项目", true);
+
+        ReceiptCapture receipts = new ReceiptCapture();
+        TaskImportPackets.setServerPacketSender(receipts);
+        try {
+            sendImportPacket(server, player, teamImportJson("E"), "packet-team-create");
+
+            TaskImportPackets.Receipt receipt = receipts.singleReceipt("成员可创建时应产生一条回执");
+            GuiTestSupport.assertTrue(receipt.success(), "allowMemberCreate=true 时成员导入应成功");
+            GuiTestSupport.assertEquals(project.getId(), receipt.projectId(), "回执应带回团队项目 ID");
+            List<Task> teamTasks = TodoListCommon.getTaskStorage().loadTeamTasks();
+            GuiTestSupport.assertEquals(2, teamTasks.size(), "团队桶应写入 2 条任务");
+            for (Task task : teamTasks) {
+                GuiTestSupport.assertTrue(task.getAssigneeUuid() == null || task.getAssigneeUuid().isEmpty(),
+                        "导入的团队任务不应自动指派");
+            }
+        } finally {
+            TaskImportPackets.setServerPacketSender(null);
+        }
+    }
+
+    /**
+     * 构造 v2 团队导入文档（父任务 + 子任务）。
+     *
+     * @param suffix 标题后缀，用于隔离不同用例的数据
+     * @return 导入文档 JSON
+     */
+    private static String teamImportJson(String suffix) {
+        return """
+                {
+                  "formatVersion": 2,
+                  "scope": "team",
+                  "tasks": [
+                    { "id": "parent", "title": "团队父任务-%s",
+                      "trigger": { "type": "ITEM_COLLECT", "target": "minecraft:iron_ingot", "targetCount": 5 } },
+                    { "title": "团队子任务-%s", "parentId": "parent" }
+                  ]
+                }
+                """.formatted(suffix, suffix);
+    }
+
+    /**
+     * 注入一个玩家仅为普通成员、由他人所有的团队项目。
+     *
+     * @param player            普通成员
+     * @param projectId         项目 ID
+     * @param projectName       项目名称
+     * @param allowMemberCreate 是否允许成员创建任务
+     * @return 已加入项目管理器的团队项目
+     */
+    private static Project addTeamProjectWithMember(CommandBootstrapIntegrationTestMain.TestServerPlayer player,
+                                                    String projectId,
+                                                    String projectName,
+                                                    boolean allowMemberCreate) {
+        Project project = new Project(projectName, Project.Scope.TEAM,
+                "00000000-0000-0000-0000-0000000009fe");
+        project.setId(projectId);
+        project.addMember("00000000-0000-0000-0000-0000000009fe",
+                Project.ProjectRole.PROJECT_MANAGER, "other-owner");
+        project.addMember(player.getStringUUID(), Project.ProjectRole.MEMBER, player.getName().getString());
+        project.setAllowMemberCreate(allowMemberCreate);
+        TodoListCommon.getProjectManager().addProject(project);
+        return project;
+    }
+
+    /**
      * 通过单包入口发送一次导入请求。
      *
      * @param server   测试服务端
@@ -502,6 +751,31 @@ public final class TaskImportPacketIntegrationTestMain {
         TaskImportPackets.Receipt singleReceipt(String message) {
             GuiTestSupport.assertEquals(1, receipts.size(), message + "（实际 " + receipts.size() + " 条）");
             return receipts.get(0);
+        }
+    }
+
+    /**
+     * 团队任务同步捕获器：只解码团队同步通道，记录广播次数与任务列表。
+     */
+    private static final class TaskSyncCapture implements TaskPackets.ServerPacketSender {
+        private final List<ResourceLocation> channels = new ArrayList<>();
+        private final List<List<Task>> taskLists = new ArrayList<>();
+
+        /**
+         * 捕获一条团队同步包并解码任务列表。
+         *
+         * @param player    目标玩家
+         * @param channelId 通道 ID
+         * @param buf       负载
+         */
+        @Override
+        public void send(ServerPlayer player, ResourceLocation channelId, FriendlyByteBuf buf) {
+            channels.add(channelId);
+            if (TaskPackets.TEAM_SYNC_TASKS_ID.equals(channelId)) {
+                taskLists.add(TaskPackets.readTaskList(buf));
+            } else if (TaskPackets.TEAM_SYNC_TASKS_CHUNKED_ID.equals(channelId)) {
+                taskLists.add(List.of());
+            }
         }
     }
 }

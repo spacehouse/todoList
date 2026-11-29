@@ -42,7 +42,8 @@ docs/
 - `feat-jei-addon.md`：JEI/EMI 附属模组 jei-for-todolist（独立项目 `dev/jei-for-todolist`），2026-11-28 立项，MVP 目标 1.20.1-fabric；需求准入三问、方案决策与逐轮实机记录见文档。
 - `feat-trigger-target-tag-and-variant.md`：触发器目标支持物品标签与带 NBT 的物品变体（2026-11-29 立项，experimental）；目标沿用 `/give` 语法、NBT 子集匹配、tag 图标轮换与「任意xxx」标题、H2 schema v4。已在验证分支完成并合入 1.20.1 主线（merge `a936f61`），待同步其余分支。
 - `feat-task-import-network-packet.md`：任务导入网络包（客户端 → 服务端，2026-11-29 立项并完成，experimental）；新增导入请求 / 分块 / 回执三通道，服务端复用 `TaskImporter` 从 JSON 文本落库且不检查命令权限；命令与网络包共用 `TaskImportService`，客户端 API `ClientImportSupport` 供 JEI 附属切换投递通道。1.20.1 Fabric / Forge 实机 PASS（selftest 17/17），待同步其余分支。
-- `verify-automation-plan.md`：L1 verify-all 已实跑（2026-10-26）；L2 已以 selftest 17 场景两档落地（2026-11-29 由 12 扩展至 16，同日晚随导入网络包增至 17，原 GameTest 路线未走）；L3 实机自动冒烟链路定型 v3（2026-11-22，版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道），2026-11-28 补验 26.2 / 26.3 后九分支实例级实机冒烟全闭环。剩余 CI 挂接 / real-server 环境见文档 §5。
+- `feat-team-task-import.md`：团队项目任务导入（导入格式 v2，2026-11-29 立项评审通过并完成，experimental）；文档顶层 `scope` 声明作用域，团队任务默认未指派、按团队创建权限校验；命令与网络包共用 `TaskImportService`，发布局域网团队导入实测通过。1.20.1 Fabric / Forge selftest 18/18，待同步其余分支。
+- `verify-automation-plan.md`：L1 verify-all 已实跑（2026-10-26）；L2 已以 selftest 18 场景两档落地（2026-11-29 由 12 扩展至 16，同日随导入网络包 / 团队导入增至 18，原 GameTest 路线未走）；L3 实机自动冒烟链路定型 v3（2026-11-22，版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道），2026-11-28 补验 26.2 / 26.3 后九分支实例级实机冒烟全闭环。剩余 CI 挂接 / real-server 环境见文档 §5。
 
 ## planned/（计划中）
 
