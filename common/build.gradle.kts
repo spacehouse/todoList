@@ -418,6 +418,22 @@ tasks.register<JavaExec>("taskTriggerTest") {
     dependsOn(tasks.named(testSourceSet.classesTaskName))
 }
 
+tasks.register<JavaExec>("triggerTargetTest") {
+    group = "verification"
+    description = "Run the trigger target parsing, normalization and NBT subset matching self-tests."
+    classpath = files(mainSourceSet.output, testSourceSet.output, mainSourceSet.compileClasspath, testSourceSet.compileClasspath)
+    mainClass.set("com.todolist.task.TriggerTargetTestMain")
+    dependsOn(tasks.named(testSourceSet.classesTaskName))
+}
+
+tasks.register<JavaExec>("tagDisplayTest") {
+    group = "verification"
+    description = "Run the item tag display self-tests (friendly name inference, unbound tag fallbacks)."
+    classpath = files(mainSourceSet.output, testSourceSet.output, mainSourceSet.compileClasspath, testSourceSet.compileClasspath)
+    mainClass.set("com.todolist.client.TagDisplayTestMain")
+    dependsOn(tasks.named(testSourceSet.classesTaskName))
+}
+
 tasks.register<JavaExec>("taskImporterTest") {
     group = "verification"
     description = "Run the task JSON import format parsing and validation self-tests."
@@ -532,6 +548,8 @@ tasks.named("check").configure {
     dependsOn("taskImporterTest")
     dependsOn("taskTriggerServiceTest")
     dependsOn("containerItemScannerTest")
+    dependsOn("triggerTargetTest")
+    dependsOn("tagDisplayTest")
     dependsOn("advancementCatalogTest")
     dependsOn("materialRecipeTest")
     dependsOn("materialResolverTest")

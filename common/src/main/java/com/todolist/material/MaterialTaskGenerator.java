@@ -71,31 +71,32 @@ public final class MaterialTaskGenerator {
             tasks.add(createTriggeredTask(targetItemId, Math.max(1, targetCount), null, context));
             return tasks;
         }
-        Map<String, Integer> totalCountsByItem = new LinkedHashMap<>();
-        Map<String, MaterialRecipeKind> recipeKindByItem = new LinkedHashMap<>();
-        collectNodeTotals(plan.root(), plan, totalCountsByItem, recipeKindByItem);
+        Map<String, Integer> totalCountsByTarget = new LinkedHashMap<>();
+        Map<String, MaterialRecipeKind> recipeKindByTarget = new LinkedHashMap<>();
+        collectNodeTotals(plan.root(), plan, totalCountsByTarget, recipeKindByTarget);
         appendSubtreeTasks(plan.root(), null, plan, context, tasks,
-                new LinkedHashMap<>(), totalCountsByItem, recipeKindByItem, new LinkedHashSet<>());
+                new LinkedHashMap<>(), totalCountsByTarget, recipeKindByTarget, new LinkedHashSet<>());
         return tasks;
     }
 
     /**
-     * 汇总整棵材料树里每个物品的总需求数量，并记录它首次出现位置的配方类型（供标题提示）。
+     * 汇总整棵材料树里每个触发目标的总需求数量，并记录它首次出现位置的配方类型（供标题提示）。
      *
      * <p>遍历规则与建任务完全一致（见 {@link #appendSubtreeTasks}）：被玩家取消勾选的叶子材料不参与，
-     * 其余节点无论是不是「最终材料」都计入。这样每条任务的数量都等于该物品在整棵树里的汇总需求，
-     * 而不是各分支各自的数量。
+     * 其余节点无论是不是「最终材料」都计入。这样每条任务的数量都等于该目标在整棵树里的汇总需求，
+     * 而不是各分支各自的数量。目标键为 {@link MaterialNode#triggerTarget()}：
+     * 「任意木板」（{@code #minecraft:planks}）与「橡木木板」是两个不同的目标，各自汇总。
      *
-     * @param node            当前材料节点
-     * @param plan            材料计划（其中 {@code leafTotals} 已按勾选结果过滤）
-     * @param totals          输出：物品资源 ID → 汇总需求数量
-     * @param recipeKindByItem 输出：物品资源 ID → 首次出现位置的配方类型（无配方时为 null）；
-     *                         用 {@code containsKey} 区分「没有配方」与「从未出现」
+     * @param node               当前材料节点
+     * @param plan               材料计划（其中 {@code leafTotals} 已按勾选结果过滤）
+     * @param totals             输出：触发目标 → 汇总需求数量
+     * @param recipeKindByTarget 输出：触发目标 → 首次出现位置的配方类型（无配方时为 null）；
+     *                           用 {@code containsKey} 区分「没有配方」与「从未出现」
      */
     private static void collectNodeTotals(MaterialNode node,
                                           MaterialPlan plan,
                                           Map<String, Integer> totals,
-                                          Map<String, MaterialRecipeKind> recipeKindByItem) {
+                                          Map<String, MaterialRecipeKind> recipeKindByTarget) {
         if (node == null) {
             return;
         }
@@ -107,14 +108,15 @@ public final class MaterialTaskGenerator {
             // 玩家取消勾选的材料不生成任务，也不计入汇总
             return;
         }
-        totals.merge(itemId, Math.max(1, node.requiredCount()), Integer::sum);
-        if (!recipeKindByItem.containsKey(itemId)) {
+        String target = node.triggerTarget();
+        totals.merge(target, Math.max(1, node.requiredCount()), Integer::sum);
+        if (!recipeKindByTarget.containsKey(target)) {
             // 标题里的配方提示取「首次出现」位置的配方，与任务落位（首次出现处）保持一致
             MaterialRecipe recipe = node.recipe();
-            recipeKindByItem.put(itemId, recipe == null ? null : recipe.kind());
+            recipeKindByTarget.put(target, recipe == null ? null : recipe.kind());
         }
         for (MaterialNode child : node.children()) {
-            collectNodeTotals(child, plan, totals, recipeKindByItem);
+            collectNodeTotals(child, plan, totals, recipeKindByTarget);
         }
     }
 
@@ -124,22 +126,22 @@ public final class MaterialTaskGenerator {
      * <p>被玩家在预览中取消勾选的最终材料不会生成任务；若某个节点展开后的材料全部被取消勾选，
      * 该节点退化为最终材料，仍生成一条「收集」任务。
      *
-     * <p>同种材料可能出现在多个层级或分支上：只在**首次出现**的位置生成一条任务，
-     * 数量取该材料在全树的汇总需求，标题里的配方提示取该物品首次出现位置的配方类型。
+     * <p>同一触发目标可能出现在多个层级或分支上：只在**首次出现**的位置生成一条任务，
+     * 数量取该目标在全树的汇总需求，标题里的配方提示取首次出现位置的配方类型。
      * 否则多条任务各自动作，会出现"背包里只有一半数量却把几条任务全部判为完成"的误判。
      *
      * <p>重复出现的节点不再建任务，但仍会继续下钻，把更深的材料挂到最近的已生成祖先任务下，
      * 避免漏掉只在重复分支里出现的材料。
      *
-     * @param node                当前材料节点
-     * @param parentTaskId        最近的已生成祖先任务 ID；根节点传 null
-     * @param plan                材料计划（其中 {@code leafTotals} 已按勾选结果过滤）
-     * @param context             生成上下文
-     * @param tasks               输出任务列表
+     * @param node                 当前材料节点
+     * @param parentTaskId         最近的已生成祖先任务 ID；根节点传 null
+     * @param plan                 材料计划（其中 {@code leafTotals} 已按勾选结果过滤）
+     * @param context              生成上下文
+     * @param tasks                输出任务列表
      * @param nextSortOrderByParent 每个父任务下的下一个子任务排序号
-     * @param totalCountsByItem   每个物品在全树的汇总需求数量
-     * @param recipeKindByItem    每个物品首次出现位置的配方类型
-     * @param emittedItemIds      已生成过任务的物品（避免同种材料重复建任务）
+     * @param totalCountsByTarget  每个触发目标在全树的汇总需求数量
+     * @param recipeKindByTarget   每个触发目标首次出现位置的配方类型
+     * @param emittedTargets       已生成过任务的触发目标（避免同种材料重复建任务）
      */
     private static void appendSubtreeTasks(MaterialNode node,
                                            String parentTaskId,
@@ -147,9 +149,9 @@ public final class MaterialTaskGenerator {
                                            MaterialTaskContext context,
                                            List<Task> tasks,
                                            Map<String, Long> nextSortOrderByParent,
-                                           Map<String, Integer> totalCountsByItem,
-                                           Map<String, MaterialRecipeKind> recipeKindByItem,
-                                           Set<String> emittedItemIds) {
+                                           Map<String, Integer> totalCountsByTarget,
+                                           Map<String, MaterialRecipeKind> recipeKindByTarget,
+                                           Set<String> emittedTargets) {
         if (node == null) {
             return;
         }
@@ -161,17 +163,18 @@ public final class MaterialTaskGenerator {
             // 玩家取消勾选的材料不生成任务
             return;
         }
-        if (!emittedItemIds.add(itemId)) {
-            // 同种材料的任务已在靠上的位置生成过：这里不再重复建任务，
+        String target = node.triggerTarget();
+        if (!emittedTargets.add(target)) {
+            // 同一目标的任务已在靠上的位置生成过：这里不再重复建任务，
             // 但继续下钻，让更深层的材料挂到最近的已生成祖先任务下，避免漏掉任务。
             for (MaterialNode child : node.children()) {
                 appendSubtreeTasks(child, parentTaskId, plan, context, tasks,
-                        nextSortOrderByParent, totalCountsByItem, recipeKindByItem, emittedItemIds);
+                        nextSortOrderByParent, totalCountsByTarget, recipeKindByTarget, emittedTargets);
             }
             return;
         }
-        int count = Math.max(1, totalCountsByItem.getOrDefault(itemId, node.requiredCount()));
-        Task task = createTriggeredTask(itemId, count, recipeKindByItem.get(itemId), context);
+        int count = Math.max(1, totalCountsByTarget.getOrDefault(target, node.requiredCount()));
+        Task task = createTriggeredTask(target, count, recipeKindByTarget.get(target), context);
         if (parentTaskId != null && !parentTaskId.isEmpty()) {
             long sortOrder = nextSortOrderByParent.getOrDefault(parentTaskId, 0L);
             nextSortOrderByParent.put(parentTaskId, sortOrder + 1L);
@@ -181,7 +184,7 @@ public final class MaterialTaskGenerator {
         tasks.add(task);
         for (MaterialNode child : node.children()) {
             appendSubtreeTasks(child, task.getId(), plan, context, tasks,
-                    nextSortOrderByParent, totalCountsByItem, recipeKindByItem, emittedItemIds);
+                    nextSortOrderByParent, totalCountsByTarget, recipeKindByTarget, emittedTargets);
         }
     }
 
@@ -193,35 +196,38 @@ public final class MaterialTaskGenerator {
      * 买、捡、交换同样达成目标，因此不强制「必须自己合成出来」。
      * 配方（含功能方块）以标题提示的形式呈现，见 {@link #resolveTitle}。
      *
-     * @param itemId  物品资源 ID
+     * <p>触发目标为 {@link MaterialNode#triggerTarget()}：标签节点写 {@code #标签ID}，
+     * 任意成员物品均计入进度；其余节点写物品 ID。
+     *
+     * @param target  触发目标串（物品资源 ID 或 #标签）
      * @param count   数量
-     * @param kind    该物品首次出现位置的配方类型，仅用于标题提示；无配方时为 null
+     * @param kind    该目标首次出现位置的配方类型，仅用于标题提示；无配方时为 null
      * @param context 生成上下文
      * @return 任务
      */
-    private static Task createTriggeredTask(String itemId,
+    private static Task createTriggeredTask(String target,
                                             int count,
                                             MaterialRecipeKind kind,
                                             MaterialTaskContext context) {
-        Task task = baseTask(itemId, count, kind, context);
-        task.setTrigger(new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, itemId, count));
+        Task task = baseTask(target, count, kind, context);
+        task.setTrigger(new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, target, count));
         return task;
     }
 
     /**
      * 创建任务骨架并写入项目/作用域/归属信息。
      *
-     * @param itemId  物品资源 ID
+     * @param target  触发目标串（物品资源 ID 或 #标签）
      * @param count   数量
-     * @param kind    该物品的配方类型，仅用于标题提示；无配方时为 null
+     * @param kind    该目标的配方类型，仅用于标题提示；无配方时为 null
      * @param context 生成上下文
      * @return 任务
      */
-    private static Task baseTask(String itemId,
+    private static Task baseTask(String target,
                                  int count,
                                  MaterialRecipeKind kind,
                                  MaterialTaskContext context) {
-        Task task = new Task(resolveTitle(itemId, count, kind, context), "");
+        Task task = new Task(resolveTitle(target, count, kind, context), "");
         task.setProjectId(context.projectId());
         task.setScope(context.scope());
         task.setCreatorUuid(context.creatorUuid());
@@ -231,23 +237,23 @@ public final class MaterialTaskGenerator {
     }
 
     /**
-     * 生成任务标题：优先使用注入的渲染回调，缺失或返回空时回退为物品资源 ID。
+     * 生成任务标题：优先使用注入的渲染回调，缺失或返回空时回退为触发目标原文。
      *
-     * @param itemId  物品资源 ID
+     * @param target  触发目标串（物品资源 ID 或 #标签）
      * @param count   数量
-     * @param kind    该物品的配方类型（用于渲染「功能方块 + 动作词」提示）；无配方时为 null
+     * @param kind    该目标的配方类型（用于渲染「功能方块 + 动作词」提示）；无配方时为 null
      * @param context 生成上下文
      * @return 标题文本
      */
-    private static String resolveTitle(String itemId,
+    private static String resolveTitle(String target,
                                        int count,
                                        MaterialRecipeKind kind,
                                        MaterialTaskContext context) {
         MaterialTaskTitleProvider provider = context.titleProvider();
         if (provider == null) {
-            return itemId;
+            return target;
         }
-        String title = provider.titleFor(itemId, count, kind);
-        return title == null || title.isEmpty() ? itemId : title;
+        String title = provider.titleFor(target, count, kind);
+        return title == null || title.isEmpty() ? target : title;
     }
 }

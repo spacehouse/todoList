@@ -28,23 +28,39 @@ public final class ContainerItemScanner {
     private static final String ITEM_ID_KEY = "id";
     /** 物品 NBT 中的数量键名。 */
     private static final String ITEM_COUNT_KEY = "Count";
+    /** 容器内容条目中物品 NBT 的键名。 */
+    private static final String ITEM_TAG_KEY = "tag";
     /** NBT 列表类型 ID。 */
     private static final int NBT_LIST_TYPE = 9;
     /** NBT 复合类型 ID。 */
     private static final int NBT_COMPOUND_TYPE = 10;
 
+    /**
+     * 容器内容条目消费动作。
+     */
+    @FunctionalInterface
+    interface ItemConsumer {
+        /**
+         * 处理一条容器内容。
+         *
+         * @param itemId  物品资源 ID
+         * @param variant 物品变体快照，无变体时为 null
+         * @param count   数量
+         */
+        void accept(String itemId, CompoundTag variant, int count);
+    }
+
     private ContainerItemScanner() {
     }
 
     /**
-     * 统计容器物品内部的命中数量并累加到计数表。
+     * 遍历容器物品内部的物品条目（只展开一层）。
      *
-     * @param stack   待展开的物品堆（可为容器物品）
-     * @param targets 待统计物品资源 ID 集合
-     * @param counts  统计结果累加目标
+     * @param stack    待展开的物品堆（可为容器物品）
+     * @param consumer 条目消费动作
      */
-    static void mergeContainerContents(ItemStack stack, Set<String> targets, Map<String, Integer> counts) {
-        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof BlockItem)) {
+    static void forEachItem(ItemStack stack, ItemConsumer consumer) {
+        if (stack == null || stack.isEmpty() || consumer == null || !(stack.getItem() instanceof BlockItem)) {
             return;
         }
         CompoundTag blockEntityTag = stack.getTagElement(BLOCK_ENTITY_TAG_KEY);
@@ -56,10 +72,27 @@ public final class ContainerItemScanner {
             CompoundTag entry = items.getCompound(i);
             String itemId = entry.getString(ITEM_ID_KEY);
             int count = entry.getByte(ITEM_COUNT_KEY) & 0xFF;
-            if (itemId.isEmpty() || count <= 0 || !targets.contains(itemId)) {
+            if (itemId.isEmpty() || count <= 0) {
                 continue;
             }
-            counts.merge(itemId, count, Integer::sum);
+            CompoundTag variant = entry.contains(ITEM_TAG_KEY, NBT_COMPOUND_TYPE)
+                    ? entry.getCompound(ITEM_TAG_KEY) : null;
+            consumer.accept(itemId, variant, count);
         }
+    }
+
+    /**
+     * 统计容器物品内部的命中数量并累加到计数表。
+     *
+     * @param stack   待展开的物品堆（可为容器物品）
+     * @param targets 待统计物品资源 ID 集合
+     * @param counts  统计结果累加目标
+     */
+    static void mergeContainerContents(ItemStack stack, Set<String> targets, Map<String, Integer> counts) {
+        forEachItem(stack, (itemId, variant, count) -> {
+            if (targets.contains(itemId)) {
+                counts.merge(itemId, count, Integer::sum);
+            }
+        });
     }
 }
