@@ -25,7 +25,7 @@
   - [x] dev fabric 1.20.1 + JEI 启动，任意模组的配方界面出现「生成 todo 任务」按钮（2026-11-28 实机 PASS：JEI 配方界面出现成书图标按钮，tooltip「生成 todoList 任务」正确）
   - [x] 点击按钮 → `config/jei_todolist/` 落一份导入 JSON（格式 v1）（2026-11-28 实机 PASS：父子树 + ITEM_COLLECT + 数量正确，见 §6）
   - [x] `/todo import <该文件>` → 任务树落库：目标任务 + 直接材料子任务，全部 `ITEM_COLLECT` 触发器（2026-11-28 实机 PASS：`已导入 2 条任务（父任务 1 条、子任务 1 条）`，mv.db mtime + HUD 显示任务树/物品图标/进度 0/1、0/8 三重证据）
-  - [ ] 主模组不在场时按钮仍可用（落文件通道不报错）（逻辑上成立：落文件通道零主模组调用；无主模组实例的定向验证待补）
+  - [x] 主模组不在场时按钮仍可用（落文件通道不报错）（逻辑上成立：落文件通道零主模组调用；无主模组实例的定向验证 2026-12-01 PASS：Fabric / Forge 均可用，落 `config/jei_todolist/import.json` + 命令进剪贴板 + 系统 Toast，`NoClassDefFoundError=0`，见 §12）
 - 实机验证路径：dev runClient（装 JEI）→ 打开工作台/熔炉配方界面 → 点按钮 → 按聊天栏提示执行导入命令 →
   任务列表检查任务树、标题物品图标与触发器。
 - 离线可覆盖部分：JSON 构建逻辑（无 MC 运行时依赖的部分）可做单元测试，随后续切片补。
@@ -255,3 +255,100 @@ HUD「收集 箱子×10 0/10 → 收集 诡异木板×80 0/80」+ 聊天一行�
 **环境坑追加**：验证期间用户可能手动还原/调整游戏窗口，自动化驱动前须用 `kill-mc.ps1`
 清场并重启（窗口尺寸/焦点状态不可假设）；postkeys 键表 UP/DOWN 的 vk 必须用 GLFW 键码
 （265/264），scancode 才是 0x48/0x50。
+
+## 12. P0 收尾实机：无主模组 / 非 OP / 专用服（2026-12-01，实机 PASS）
+
+> 2026-11-29 接入导入包与 tag / NBT 目标、2026-11-30 三模块拆分与 Forge 实机两轮的过程记录在
+> `dev/smoke-reports/20261129-addon-import/README.md`，本文未单列。本轮同时完成的 P1 代码与工程清理、
+> P2 离线单测（`RecipeImportDocumentBuilder`，7/7）记在附属仓库 `TODO.md` 已完成区；本节只记实机与顺带发现的缺陷。
+
+**范围**：补齐此前未覆盖的场景——无主模组（§0 第 4 项验收）、非作弊单人、专用服跨端导入包，以及 Forge 侧的滚轮 / 按键调整。
+
+**环境**：附属 Fabric jar sha256 前 24 位 `2160fc1786fe016fe112e94e`、Forge jar `43fb67c8247079bfe8133a35`（MixinConfigs 修复后重建）；
+主模组 `todolist-*-1.20.1-1.4.3.jar`（11-29 本地构建）；客户端实例 `1.20.1-Fabric 0.19.5` / `1.20.1-Forge_47.2.0`；
+专用服 `E:\MC\server\fabric-1.20.1`（25565）、`E:\MC\server\forge-1.20.1`（25566）。
+报告与证据：`dev/smoke-reports/20261201-addon-p0-verify/`。
+
+**实机结果**：
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| A1 Fabric 无主模组 | PASS | 按钮可用；滚轮 1→2；点击落 `config/jei_todolist/import.json`（箱子 ×2 + `#minecraft:planks` ×16）、命令进剪贴板、系统 Toast；`NoClassDefFoundError=0` |
+| A2 Forge 无主模组 | PASS（修复后） | 同上，另验数字键 →5；`NoClassDefFoundError=0` |
+| B Fabric 非作弊单人（`allowCommands=0`） | PASS | 点击后走导入包，服务端 `imported 2 personal tasks`，回执 `success=true code=ok`，HUD 刷新 |
+| C1 Fabric 专用服（`commandAccessMode=OP_ONLY`，非 OP 账号 `EC_XY_SUB`） | PASS | 服务端只装主模组；跨 TCP 导入包落库 2 条，回执 `success=true`，HUD 出现 `收集 箱子 ×2` / `任意木板 ×16` |
+| C2 Forge 专用服 | 未覆盖 | 三次尝试均卡在联机阶段，见下 |
+
+权限场景的说明：B、C1 都没有做「同一账号同一配置下 `/todo import` 被拒」的反向对照；「导入包不经命令权限」
+依据的是主模组文档的权限语义（`docs/in-progress/feat-task-import-network-packet.md`）加上述正向结果。
+局域网客机、大清单分块仍未覆盖。
+
+**顺带发现并修复（高优先级）——Forge 产物未声明 `MixinConfigs`**：11-30 的 Forge 实机只测了默认 ×1 点击，没覆盖滚轮 / 按键。
+本轮 A2 首跑发现 Forge 下滚轮与数字键都不生效（且不崩溃）。查产物 jar：`META-INF/MANIFEST.MF` 只有 `Manifest-Version`，
+`jei_todolist.mixins.json` 里也没有 `refmap` 字段。修复：`forge/build.gradle.kts` 增加
+`loom { forge { mixinConfig("jei_todolist.mixins.json") } }`，重建后 MANIFEST 含 `MixinConfigs`、mixin 配置关联 refmap，A2 复验 PASS。
+机制（2026-12-05 反汇编 47.2.0 的库核实）：Forge 的 `MixinPlatformAgentMinecraftForge` 只改写了 `getSideName()`，
+`prepare()` 继承 Mixin 原版 `MixinPlatformAgentDefault`，只读 jar **MANIFEST** 的 `MixinConfigs` 等属性；
+加载器各 jar（fmlloader / fmlcore / javafmllanguage / forgespi / securejarhandler）里没有读取 `mods.toml` `[[mixins]]` 的代码。
+所以 Forge 47 只认 MANIFEST，附属 `mods.toml` 里的 `[[mixins]]` 声明单独存在时不生效（实测）。
+附带发现：主模组 Forge jar 自带的 `todolist.mixins.json` 既不在 MANIFEST 也不在 `mods.toml` 里，从未被加载——目前列表为空所以无害，
+但今后若往里加 mixin 会踩同一个坑。Fabric 走 `fabric.mod.json`，不受影响。
+
+**Forge 专用服卡点（C2，未覆盖）**：附属是 client-only、服务端不装附属，卡点与附属无关。
+1. 服务端只装主模组：客户端的 `mezz_config:server_config` 渠道被拒 → `mismatched mod channel list`（提示服务器缺少 MezzConfig）。
+   Forge 握手要求两端网络渠道一致，JEI 的硬依赖 `mezz_config` 在客户端注册了渠道。
+2. 服务端补装 JEI Forge 15.75.0.244 + mezz_config 0.7.1 后 Quick Play 直连：当时在两端 `debug.log` 看到服务端走 modded 握手并派发
+   22 条消息，客户端却按原版握手起步，之后无回应直至超时（这两行日志已被后续启动覆盖，无法从留档复核）。Forge 客户端靠服务器列表
+   ping 回的 `forgeData` 决定走 modded 握手，直连跳过了这步。
+3. 改走服务器列表：本机直启环境下列表 ping 显示「无法连接至服务器」，未跑通。
+
+覆盖缺口评估：跨 TCP 导入包链路已由 C1 覆盖，Forge 侧 `ClientImportSupport` 调用已由 11-30 Forge 单机覆盖；残余的是
+「Forge 专用服 + 主模组导入包」这一组合本身，主仓库此前也没跑过 Forge 专用服。
+
+**驱动流程教训（本轮多次点偏，被用户中断指正后纠正）**：
+- **窗口必须最大化**：小窗口（870x519）与最大化后的 JEI 布局坐标差异很大，沿用估算坐标会点偏；
+- **进服后等提示框消失再取坐标**：`jei-client.ini` 的 `toastReflowEnabled = true`，初次进入多人游戏的右上角提示会把 JEI 物品列表往下挤；
+- **发送字母键前确认输入法**：`R`（JEI 查看配方）被中文输入法拦截，需先用 `ImmSetConversionMode` / `ImmSetOpenStatus` 切到英文；
+- **打开配方的方式随背包类型而变**：单机测试存档是创造模式（`level.dat` 的 `GameType = 1`），JEI 列表左键点物品即切配方；
+  专用服上是生存模式背包，左键只悬停，要悬停 + `R`；
+- **用日志判定**：`onPress handling (release path…)`、`[task-import] imported …`、`Task import result: success=true` 是硬信号，
+  截图上的悬停不等于点击生效；
+- 全新离线名（`NonOpPlayer`）首次进专用服超时（原因未深究），改用服务端 `usercache.json` 里已有的 `EC_XY_SUB`
+  （不在 `ops.json`，非 OP）。
+
+**环境还原**：测试中移动过的主模组 jar、改过的 `level.dat`（`allowCommands`）、专用服 mods 与 `config/todolist.json` 均已还原。
+
+## 13. 去掉成功路径的 Toast（2026-12-05，实机 PASS）
+
+**用户反馈**：「点击生成按钮后右上角还会弹出提示，之前不是说去掉这个提示吗」。
+
+**核对**：§9 第四轮的定稿是「直通模式不再弹 Toast（聊天回显即反馈）；Toast 仅保留在兜底模式（剪贴板）与错误场景」。
+2026-11-29 把投递切到导入网络包时，在成功回执上加回了「已导入 N 条待办任务」Toast（`TodoDelivery.onImportReceipt`），
+理由是包通道不跑命令、没有聊天回显——这与 §9 相悖，且当时没有单独向用户确认。
+
+**修复**：`onImportReceipt` 成功时直接返回，失败仍按结果码弹系统 Toast；剪贴板兜底、「该配方没有产物」、「导入文件写入失败」
+三类提示不变；删除不再使用的语言键 `gui.jei_todolist.message.import_success`。包通道成功时主模组只写服务端日志、不发聊天消息
+（`TaskImportPackets` → `TaskImportService.importJson`；聊天回显只有 `/todo import` 命令通道才有），所以成功路径现在完全无声，
+反馈只靠 HUD 即时刷新。
+
+**实机**（单机、主模组在场，箱子配方滚轮到 ×2 后点击，点击后把光标移开再截图）：
+
+| 加载器 | 日志 | 截图 |
+|---|---|---|
+| Fabric | `onPress handling (release path, quantity x2)` → `[task-import] imported 2 personal tasks` → `Task import result: success=true, code=ok, total=2` | 点击后约 0.6 s、2.3 s 右上角均无 Toast；HUD 出现 `收集 箱子 ×2 1/2`、`收集 任意木板 ×16 0/16` |
+| Forge | 同上 | 右上角均无 Toast；HUD 出现 `收集 箱子 ×2 0/2`、`收集 任意木板 ×16 0/16` |
+
+证据：`dev/smoke-reports/20261201-addon-p0-verify/fabric-sp-toast-2-after-click.png`、`forge-sp-toast-2-after-click.png`
+及各自的 `-3-after-2s.png`。
+
+- **失败 Toast 分支未实机触发**（需构造失败回执），只过了构建与代码走查。
+- **主模组自己的「任务完成」通知不是附属提示**：按 ×1 点击时屏幕上方中间出现「任务完成 / 收集 箱子 ×1」（`TodoToastRenderer`），
+  因为该存档的玩家身上已有箱子，导入的收集任务瞬间判定完成。任何任务完成时它都会出现；验证时改用 ×2 让任务保持未完成。
+
+**驱动流程补充教训**：
+- **JEI 按钮列的纵向位置不固定**：同一个最大化窗口下，成书按钮在专用服场景位于 (1108, 355)，单机场景位于 (1108, 385)。
+  首次沿用旧坐标时点击落在空白处，靠日志里没有 `onPress` 发现。坐标必须从点击前的实时截图量取；
+- **`latest.log` 是上一轮的残留**：新进程启动后才重写，启动后立刻轮询就绪标记会误判（实测 `JEI ready in 0.1s` 而窗口还不存在）。
+  需同时满足「日志内容相对启动前已变化」且含就绪标记，并等窗口标题进入世界。
+
+**同日决定**：附属暂不发布，发布准备保持未启动（见附属仓库 `TODO.md`）。
