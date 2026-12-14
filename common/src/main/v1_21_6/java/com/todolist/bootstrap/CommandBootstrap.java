@@ -11,6 +11,8 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.todolist.TodoConstants;
 import com.todolist.TodoListCommon;
 import com.todolist.config.ModConfig;
+import com.todolist.importer.TaskImportService;
+import com.todolist.importer.TaskImporter;
 import com.todolist.network.ProjectPackets;
 import com.todolist.network.TaskPackets;
 import com.todolist.permission.PermissionCenter;
@@ -46,6 +48,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -614,6 +617,20 @@ public final class CommandBootstrap {
                                         .executes(ctx -> setCommandAccessMode(
                                                 ctx.getSource(),
                                                 StringArgumentType.getString(ctx, "mode")
+                                        )))))
+                .then(Commands.literal("import")
+                        .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
+                        .then(Commands.argument("file", StringArgumentType.string())
+                                .executes(ctx -> executeTaskImport(
+                                        ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "file"),
+                                        null
+                                ))
+                                .then(Commands.argument("project", StringArgumentType.greedyString())
+                                        .executes(ctx -> executeTaskImport(
+                                                ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "file"),
+                                                StringArgumentType.getString(ctx, "project")
                                         )))))
                 .then(Commands.literal("selftest")
                         .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.ADMIN, null))
@@ -1550,25 +1567,159 @@ public final class CommandBootstrap {
     }
 
     /**
-     * 为 /todo task add 解析默认 projectId：优先使用客户端上报的激活项目，其次回退到默认个人项目。
+     * 执行 /todo import：把外部工具生成的 JSON 任务清单批量导入为当前玩家的个人任务。
+     *
+     * <p>导入任务统一为个人作用域并落到当前激活项目（与 /todo task add 的归属规则一致）；
+     * 提供可选的 {@code project} 参数时可指定目标个人项目（项目 ID 或名称精确匹配），
+     * 项目不存在报 {@code project_not_found}，团队项目报 {@code project_not_personal}；
+     * 文件先按游戏目录相对/绝对路径查找，找不到再尝试 {@code config/todolist/imports/} 目录；
+     * 解析与校验全部通过才写库（原子性，见 {@link TaskImporter}）。
+     *
+     * @param source 命令源
+     * @param file   导入文件名或路径
+     * @return 命令执行结果
      */
-    private static String resolveProjectIdForCommandTaskAdd(CommandSourceStack source, ServerPlayer player) {
+    private static int executeTaskImport(CommandSourceStack source, String file) {
+        return executeTaskImport(source, file, null);
+    }
+
+    /**
+     * 执行 /todo import 的完整实现，支持可选目标项目。
+     *
+     * @param source          命令源
+     * @param file            导入文件名或路径
+     * @param projectSelector 目标项目选择器（项目 ID 或名称），可为 null（落当前激活项目）
+     * @return 命令执行结果
+     */
+    private static int executeTaskImport(CommandSourceStack source, String file, String projectSelector) {
+        if (ensureCommandPermission(source, CommandPermissionSemantic.EDIT) == COMMAND_FAILURE) {
+            return COMMAND_FAILURE;
+        }
+        ServerPlayer player = getPlayerIfPresent(source);
         if (player == null) {
-            return null;
+            return COMMAND_FAILURE;
         }
-        String activeProjectId = ProjectPackets.getActiveProjectId(player);
-        if (activeProjectId != null && !activeProjectId.isBlank()) {
-            Project active = TodoListCommon.getProjectManager().getProject(activeProjectId);
-            if (active != null && active.getScope() == Project.Scope.PERSONAL && isProjectBindableForPlayer(activeProjectId, player)) {
-                return activeProjectId;
-            }
+        String normalizedFile = file == null ? "" : file.trim();
+        if (normalizedFile.isEmpty()) {
+            return sendCommandFailure(source, "command.todolist.import.file_not_found", file);
         }
-        String defaultId = ProjectNameFormatter.DEFAULT_PERSONAL_PROJECT_ID;
-        Project def = TodoListCommon.getProjectManager().getProject(defaultId);
-        if (def != null && def.getScope() == Project.Scope.PERSONAL && isProjectBindableForPlayer(defaultId, player)) {
-            return defaultId;
+        Path resolvedPath = resolveImportFilePath(normalizedFile);
+        if (resolvedPath == null) {
+            return sendCommandFailure(source, "command.todolist.import.file_not_found", normalizedFile);
+        }
+        // 项目解析、个人作用域/归属校验与落库统一走公共导入入口，与客户端导入网络包共用同一套语义
+        TaskImportService.ImportResult result = TaskImportService.importFile(
+                source.getServer(), player, resolvedPath, projectSelector);
+        switch (result.status()) {
+            case SUCCESS:
+                syncTasksToPlayer(source.getServer(), player);
+                return sendCommandSuccess(
+                        source,
+                        COMMAND_SUCCESS,
+                        SIDE_EFFECT_PERSIST_DATA_AND_REFRESH_HUD,
+                        "command.todolist.import.success",
+                        result.total(),
+                        result.parentCount(),
+                        result.subtaskCount()
+                );
+            case INVALID_DOCUMENT:
+                return sendImportRejection(source, result.document());
+            case PROJECT_NOT_FOUND:
+                return sendCommandFailure(source, "command.todolist.import.project_not_found",
+                        projectSelector == null ? "" : projectSelector.trim());
+            case PROJECT_NOT_PERSONAL:
+                return sendCommandFailure(source, "command.todolist.import.project_not_personal",
+                        describeImportProjectName(result.projectId()));
+            case PROJECT_NOT_ALLOWED:
+                return sendCommandFailure(source, "command.todolist.import.project_not_allowed",
+                        describeImportProjectName(result.projectId()));
+            case STORAGE_FAILED:
+            case STORAGE_UNAVAILABLE:
+                return sendStorageAwareCommandFailure(source, "command.todolist.import.failed",
+                        result.storageError());
+            case PARSE_FAILED:
+            case INVALID_REQUEST:
+            default:
+                return sendCommandFailure(source, "command.todolist.import.failed");
+        }
+    }
+
+    /**
+     * 把导入结果里的项目 ID 转为可读名称用于失败提示；项目已被删除等情况下回退为 ID 原文。
+     *
+     * @param projectId 项目 ID，可为 null
+     * @return 项目名称或 ID 原文
+     */
+    private static String describeImportProjectName(String projectId) {
+        if (projectId == null || projectId.isBlank()) {
+            return "";
+        }
+        Project project = TodoListCommon.getProjectManager().getProject(projectId);
+        return project == null ? projectId : project.getName();
+    }
+
+    /**
+     * 解析导入文件路径：先按游戏目录下的相对/绝对路径查找，找不到再尝试
+     * {@code config/todolist/imports/} 目录。
+     *
+     * @param file 命令传入的文件名或路径
+     * @return 可读文件路径；两处都不存在时返回 null
+     */
+    private static Path resolveImportFilePath(String file) {
+        Path gameDir = com.todolist.platform.DataPathProvider.getGameDir();
+        Path directPath = gameDir.resolve(file).toAbsolutePath().normalize();
+        if (Files.isRegularFile(directPath)) {
+            return directPath;
+        }
+        Path importsPath = gameDir.resolve("config").resolve("todolist").resolve("imports")
+                .resolve(file).toAbsolutePath().normalize();
+        if (Files.isRegularFile(importsPath)) {
+            return importsPath;
         }
         return null;
+    }
+
+    /**
+     * 按错误类别反馈导入被拒绝的原因：文档级错误（读取/语法/版本/空/超限）单条说明，
+     * 字段校验错误则回报条数与前若干条明细（明细为面向 JSON 生产者的技术格式）。
+     *
+     * @param source 命令源
+     * @param result 导入失败结果
+     * @return 命令失败状态码
+     */
+    private static int sendImportRejection(CommandSourceStack source, TaskImporter.Result result) {
+        String code = result.documentErrorCode();
+        if (code != null) {
+            switch (code) {
+                case TaskImporter.Result.ERROR_EMPTY:
+                    return sendCommandFailure(source, "command.todolist.import.empty");
+                case TaskImporter.Result.ERROR_TOO_MANY:
+                    return sendCommandFailure(source, "command.todolist.import.too_many",
+                            TaskImporter.MAX_TASKS);
+                case TaskImporter.Result.ERROR_TOO_LARGE:
+                    return sendCommandFailure(source, "command.todolist.import.too_large");
+                default:
+                    return sendCommandFailure(source, "command.todolist.import.invalid_format",
+                            String.join("; ", result.errors()));
+            }
+        }
+        return sendCommandFailure(source, "command.todolist.import.validation_failed",
+                result.errors().size(),
+                String.join(" | ", result.errors()));
+    }
+
+    /**
+     * 为 /todo task add 解析默认 projectId：优先使用客户端上报的激活项目，其次回退到默认个人项目。
+     *
+     * <p>具体规则统一由 {@link TaskImportService#resolveDefaultProjectId} 维护，
+     * 保证命令新增任务与导入（命令 / 网络包）的归属行为一致。
+     *
+     * @param source 命令源（当前实现不需要，保留以兼容既有调用点）
+     * @param player 目标玩家
+     * @return 可绑定的个人项目 ID；没有时返回 null
+     */
+    private static String resolveProjectIdForCommandTaskAdd(CommandSourceStack source, ServerPlayer player) {
+        return TaskImportService.resolveDefaultProjectId(player);
     }
 
     private static Set<String> parseTagSet(String tags) {

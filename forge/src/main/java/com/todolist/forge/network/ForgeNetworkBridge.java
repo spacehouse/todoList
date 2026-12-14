@@ -171,6 +171,24 @@ public final class ForgeNetworkBridge {
     }
 
     /**
+     * 判断当前是否连着本地集成服（单人 / 未发布局域网的单人世界）。
+     *
+     * <p>{@link #canSend} 对本地未发布服返回 false（团队包沿用的保守判定，团队能力在单人本就关闭）；
+     * 但本地集成服与本客户端在同一 JVM、使用同一份模组代码，服务端必然注册了全部通道，
+     * 因此导入包这类本地可用的通道可以绕过该判定直接发送（{@code sendToServer} 走本地连接）。
+     *
+     * @return 客户端已连接且本地集成服存在时返回 true
+     */
+    public static boolean isLocalServerPresent() {
+        init();
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getConnection() == null) {
+            return false;
+        }
+        return client.getSingleplayerServer() != null;
+    }
+
+    /**
      * Sends one packet to server.
      *
      * @param channelId packet id

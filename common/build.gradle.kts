@@ -226,6 +226,14 @@ tasks.register<JavaExec>("taskImporterTest") {
     dependsOn(tasks.named(testSourceSet.classesTaskName))
 }
 
+tasks.register<JavaExec>("taskImportPacketTest") {
+    group = "verification"
+    description = "Run the client-to-server task import packet integration self-tests."
+    classpath = files(mainSourceSet.output, testSourceSet.output, mainSourceSet.compileClasspath, testSourceSet.compileClasspath)
+    mainClass.set("com.todolist.bootstrap.TaskImportPacketIntegrationTestMain")
+    dependsOn(tasks.named(testSourceSet.classesTaskName))
+}
+
 tasks.register<JavaExec>("taskTriggerServiceTest") {
     group = "verification"
     description = "Run the five event-driven trigger engine semantics self-tests."
@@ -321,6 +329,7 @@ tasks.named("check").configure {
     dependsOn("titleMarkupParserTest")
     dependsOn("taskTriggerTest")
     dependsOn("taskImporterTest")
+    dependsOn("taskImportPacketTest")
     dependsOn("taskTriggerServiceTest")
     dependsOn("triggerTargetTest")
     dependsOn("tagDisplayTest")

@@ -164,6 +164,20 @@ public final class NeoForgeNetworkBridge {
     }
 
     /**
+     * 判断当前是否连着本地集成服（单人 / 未发布局域网的单人世界）。
+     *
+     * @return 客户端已连接且本地集成服存在时返回 true
+     */
+    public static boolean isLocalServerPresent() {
+        init();
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getConnection() == null) {
+            return false;
+        }
+        return client.getSingleplayerServer() != null;
+    }
+
+    /**
      * 鍙戦€佹暟鎹寘鍒版湇鍔＄銆?
      *
      * @param channelId 閫氶亾 ID
