@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.stream.JsonReader;
 import com.todolist.task.Task;
 import com.todolist.task.TaskTrigger;
+import com.todolist.task.TriggerTarget;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -57,8 +58,8 @@ public final class TaskImporter {
     /** 单个标签长度上限，与 H2 task_tags.tag 列宽一致 */
     public static final int MAX_TAG_LENGTH = 128;
 
-    /** 触发器目标长度上限，与 H2 tasks.trigger_target 列宽一致 */
-    public static final int MAX_TRIGGER_TARGET_LENGTH = 256;
+    /** 触发器目标长度上限，与 H2 tasks.trigger_target 列宽一致（标签与带 NBT 的变体目标需要更长的空间） */
+    public static final int MAX_TRIGGER_TARGET_LENGTH = 2048;
 
     /** 导入文件大小上限：超限直接拒绝，避免读入巨型文件造成内存压力 */
     public static final long MAX_FILE_BYTES = 5L * 1024 * 1024;
@@ -406,7 +407,9 @@ public final class TaskImporter {
     }
 
     /**
-     * 校验触发器项：type 严格匹配枚举名、target 非空且不超 H2 列宽、targetCount ≥1。
+     * 校验触发器项：type 严格匹配枚举名、target 非空、不超 H2 列宽且写法合法、targetCount ≥1。
+     * target 写法与 /give 一致：裸物品 ID、#物品标签、物品ID{nbt} 变体；
+     * 标签与变体仅收集 / 合成两类可用（见 {@link TriggerTarget}）。
      *
      * @param index   任务序号（1 基）
      * @param trigger 触发器项，可为 null（无触发器）
@@ -416,7 +419,8 @@ public final class TaskImporter {
         if (trigger == null) {
             return;
         }
-        if (parseTriggerType(trigger.type) == null) {
+        TaskTrigger.Type type = parseTriggerType(trigger.type);
+        if (type == null) {
             errors.add("#" + index + " trigger.type: expected one of " + triggerTypeNames() + " but got '"
                     + excerpt(trigger.type) + "'");
         }
@@ -426,6 +430,15 @@ public final class TaskImporter {
         } else if (target.length() > MAX_TRIGGER_TARGET_LENGTH) {
             errors.add("#" + index + " trigger.target: length " + target.length()
                     + " exceeds limit " + MAX_TRIGGER_TARGET_LENGTH);
+        } else {
+            TriggerTarget parsed = TriggerTarget.parse(target);
+            if (!parsed.isValid()) {
+                errors.add("#" + index + " trigger.target: invalid syntax '" + excerpt(target)
+                        + "' (expected item id, #tag or id{nbt})");
+            } else if (type != null && !TriggerTarget.isSupported(type, parsed)) {
+                errors.add("#" + index + " trigger.target: tag or nbt variant is only supported"
+                        + " for ITEM_COLLECT / CRAFT_ITEM but type is " + type.name());
+            }
         }
         if (trigger.targetCount == null || trigger.targetCount < 1) {
             errors.add("#" + index + " trigger.targetCount: must be >= 1");

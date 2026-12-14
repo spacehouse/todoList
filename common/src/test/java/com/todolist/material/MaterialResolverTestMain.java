@@ -46,6 +46,71 @@ public final class MaterialResolverTestMain {
         GuiTestSupport.runTestCase("MaterialResolverTestMain.shouldReturnEmptyPlanForInvalidInput", MaterialResolverTestMain::shouldReturnEmptyPlanForInvalidInput);
         GuiTestSupport.runTestCase("MaterialResolverTestMain.shouldOnlyExpandDirectMaterialsByDefault", MaterialResolverTestMain::shouldOnlyExpandDirectMaterialsByDefault);
         GuiTestSupport.runTestCase("MaterialResolverTestMain.shouldPreferOwnedCandidateAndRespectOverride", MaterialResolverTestMain::shouldPreferOwnedCandidateAndRespectOverride);
+        GuiTestSupport.runTestCase("MaterialResolverTestMain.shouldKeepTagIdentityUnlessCandidatePinned", MaterialResolverTestMain::shouldKeepTagIdentityUnlessCandidatePinned);
+        GuiTestSupport.runTestCase("MaterialResolverTestMain.shouldSeparateTagsAndExactItemsSharingRepresentative", MaterialResolverTestMain::shouldSeparateTagsAndExactItemsSharingRepresentative);
+    }
+
+    /**
+     * 验证标签输入保留标签身份：「背包已有优先」只改变代表物品，仍按标签记账；
+     * 玩家显式选定替代材料后才清除标签身份，目标固定为所选物品。
+     */
+    private static void shouldKeepTagIdentityUnlessCandidatePinned() {
+        String oakPlanks = "minecraft:oak_planks";
+        String sprucePlanks = "minecraft:spruce_planks";
+        String birchPlanks = "minecraft:birch_planks";
+        MaterialRecipeIndex index = indexWith(
+                recipe("chest", "minecraft:chest", 1, MaterialRecipeKind.CRAFTING,
+                        tagged(8, "minecraft:planks", oakPlanks, sprucePlanks, birchPlanks))
+        );
+
+        MaterialPlan plan = MaterialResolver.resolve("minecraft:chest", 1, index, fullyExpanded());
+        MaterialNode tagNode = plan.root().children().get(0);
+        GuiTestSupport.assertTrue(tagNode.isTagged(), "标签输入的节点应保留标签身份");
+        GuiTestSupport.assertEquals("minecraft:planks", tagNode.tagId(), "节点应记录标签资源 ID");
+        GuiTestSupport.assertEquals("#minecraft:planks", tagNode.triggerTarget(), "标签节点的触发目标应为 #标签");
+        GuiTestSupport.assertEquals(oakPlanks, tagNode.itemId(), "代表物品仍是首个候选，用于展示与展开");
+        GuiTestSupport.assertEquals(8, tagNode.requiredCount(), "标签身份不影响需求数量");
+
+        MaterialPlan preferred = MaterialResolver.resolve("minecraft:chest", 1, index, withPreferredItems(birchPlanks));
+        MaterialNode preferredNode = preferred.root().children().get(0);
+        GuiTestSupport.assertEquals(birchPlanks, preferredNode.itemId(), "背包已有的候选应成为代表物品");
+        GuiTestSupport.assertTrue(preferredNode.isTagged(), "「背包已有优先」只影响代表物品，不应改变标签记账");
+        GuiTestSupport.assertEquals("#minecraft:planks", preferredNode.triggerTarget(), "按标签记账的目标不应随代表物品变化");
+
+        MaterialPlan pinned = MaterialResolver.resolve("minecraft:chest", 1, index, withCandidateOverride(oakPlanks, sprucePlanks));
+        MaterialNode pinnedNode = pinned.root().children().get(0);
+        GuiTestSupport.assertFalse(pinnedNode.isTagged(), "玩家显式选定替代材料后应清除标签身份");
+        GuiTestSupport.assertEquals(sprucePlanks, pinnedNode.triggerTarget(), "显式选定后目标应固定为所选物品");
+    }
+
+    /**
+     * 验证同配方内的输入合并不会把标签与同名的精确物品、或首项相同的两个不同标签误并成一个；
+     * 同一标签重复出现时仍按原规则合并数量。
+     */
+    private static void shouldSeparateTagsAndExactItemsSharingRepresentative() {
+        String oakPlanks = "minecraft:oak_planks";
+        String sprucePlanks = "minecraft:spruce_planks";
+        String birchPlanks = "minecraft:birch_planks";
+        MaterialRecipeIndex index = indexWith(
+                recipe("mixed", "test:mixed", 1, MaterialRecipeKind.CRAFTING,
+                        tagged(2, "test:tag_a", oakPlanks, sprucePlanks),
+                        in(oakPlanks, 3),
+                        tagged(4, "test:tag_b", oakPlanks, birchPlanks),
+                        tagged(5, "test:tag_a", oakPlanks, sprucePlanks))
+        );
+
+        MaterialPlan plan = MaterialResolver.resolve("test:mixed", 1, index, fullyExpanded());
+        List<MaterialNode> children = plan.root().children();
+
+        GuiTestSupport.assertEquals(3, children.size(),
+                "首项相同的不同标签、以及同名的精确物品是不同目标，不应被误并成一个输入；同一标签重复出现应合并");
+        GuiTestSupport.assertEquals("test:tag_a", children.get(0).tagId(), "第一个输入应是标签 a");
+        GuiTestSupport.assertEquals(7, children.get(0).requiredCount(), "同一标签重复出现应合并数量（2 + 5）");
+        GuiTestSupport.assertFalse(children.get(1).isTagged(), "精确物品输入不应带标签身份");
+        GuiTestSupport.assertEquals(oakPlanks, children.get(1).triggerTarget(), "精确物品输入的目标应是其自身");
+        GuiTestSupport.assertEquals(3, children.get(1).requiredCount(), "精确物品输入的数量应保持不变");
+        GuiTestSupport.assertEquals("test:tag_b", children.get(2).tagId(), "第三个输入应是标签 b");
+        GuiTestSupport.assertEquals(4, children.get(2).requiredCount(), "标签 b 的数量应保持不变");
     }
 
     /**
@@ -343,6 +408,18 @@ public final class MaterialResolverTestMain {
      */
     private static MaterialIngredient anyOf(int count, String... itemIds) {
         return new MaterialIngredient(List.of(itemIds), count);
+    }
+
+    /**
+     * 构造来自物品标签的输入项（带标签身份，候选由标签展开得到）。
+     *
+     * @param count   数量
+     * @param tagId   标签资源 ID（不带 # 前缀）
+     * @param itemIds 标签成员物品资源 ID（首项为代表物品）
+     * @return 输入项
+     */
+    private static MaterialIngredient tagged(int count, String tagId, String... itemIds) {
+        return new MaterialIngredient(List.of(itemIds), count, tagId);
     }
 
     /**
