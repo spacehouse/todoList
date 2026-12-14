@@ -57,8 +57,7 @@ public class NeoForgeGameEventBridge {
         if (event.getEntity() instanceof ServerPlayer player) {
             ItemStack crafting = event.getCrafting();
             if (crafting != null && !crafting.isEmpty()) {
-                String itemId = BuiltInRegistries.ITEM.getKey(crafting.getItem()).toString();
-                TaskTriggerService.handleItemCrafted(player, itemId, crafting.getCount());
+                TaskTriggerService.handleItemCrafted(player, crafting);
             }
         }
     }

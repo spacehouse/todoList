@@ -1,5 +1,9 @@
 package com.todolist.material;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -226,9 +230,48 @@ public final class VanillaMaterialRecipeResolver implements MaterialRecipeResolv
             if (candidates.isEmpty()) {
                 continue;
             }
-            inputs.add(new MaterialIngredient(candidates, 1));
+            inputs.add(new MaterialIngredient(candidates, 1, resolveIngredientTag(ingredient)));
         }
         return inputs;
+    }
+
+    /**
+     * 取回配方输入的标签身份。
+     *
+     * <p>1.21.2 起 {@link Ingredient} 不再保留 {@code toJson()}，这里统一走公开的
+     * {@link Ingredient#CODEC} 编码，再从编码结果中读取标签形式（单个标签对象、单元素数组，
+     * 或新版 HolderSet 直接编码为标签字符串）。只有「单个值且恰为标签」的输入才算标签输入。
+     *
+     * @param ingredient 配方输入
+     * @return 标签资源 ID；不是标签输入或无法判定时返回 null
+     */
+    private static String resolveIngredientTag(Ingredient ingredient) {
+        JsonElement json;
+        try {
+            json = Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient).result().orElse(null);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+        if (json == null || json.isJsonNull()) {
+            return null;
+        }
+        String tag = null;
+        if (json.isJsonPrimitive() && json.getAsJsonPrimitive().isString()) {
+            tag = json.getAsString();
+        } else {
+            JsonObject object = null;
+            if (json instanceof JsonObject jsonObject) {
+                object = jsonObject;
+            } else if (json instanceof JsonArray array
+                    && array.size() == 1
+                    && array.get(0) instanceof JsonObject only) {
+                object = only;
+            }
+            if (object != null && object.has("tag") && object.get("tag").isJsonPrimitive()) {
+                tag = object.get("tag").getAsString();
+            }
+        }
+        return tag == null || tag.isEmpty() ? null : tag;
     }
 
     /**

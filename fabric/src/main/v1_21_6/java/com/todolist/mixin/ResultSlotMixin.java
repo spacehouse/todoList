@@ -63,8 +63,8 @@ public class ResultSlotMixin {
         if (item == null || item == Items.AIR) {
             return;
         }
-        int crafted = Math.max(1, product.getCount());
-        TaskTriggerService.handleItemCrafted(serverPlayer, BuiltInRegistries.ITEM.getKey(item).toString(), crafted);
+        // 传入完整产物：标签目标与带变体要求的物品目标需要读取产物变体数据才能匹配
+        TaskTriggerService.handleItemCrafted(serverPlayer, product);
     }
 
     /**

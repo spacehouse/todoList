@@ -7,7 +7,7 @@ import net.minecraft.nbt.CompoundTag;
  *
  * Features:
  * - 触发类型（击杀实体 / 破坏方块 / 合成物品 / 收集物品 / 获得进度）
- * - 目标资源 ID 与目标数量
+ * - 目标资源 ID 与目标数量（收集 / 合成类另支持 {@code #标签} 与 {@code 物品ID{nbt}} 变体，见 {@link TriggerTarget}）
  * - 当前进度（服务端事件驱动累加，随任务一起持久化）
  */
 /* v1_21_5+ 覆盖：NBT 读取 orElse 化 */
@@ -19,6 +19,7 @@ public class TaskTrigger {
 
     private final Type type;
     private final String target;
+    private final TriggerTarget targetSpec;
     private final int targetCount;
     private int progress;
 
@@ -26,19 +27,21 @@ public class TaskTrigger {
      * 创建任务触发器。
      *
      * @param type        触发类型
-     * @param target      目标资源 ID，如 minecraft:zombie
+     * @param target      目标资源 ID，如 minecraft:zombie；收集 / 合成类可写 #minecraft:planks 或 minecraft:potion{...}
      * @param targetCount 目标数量，最小为 1
      */
     public TaskTrigger(Type type, String target, int targetCount) {
         this.type = type == null ? Type.ITEM_COLLECT : type;
-        this.target = normalizeTarget(target);
+        this.targetSpec = TriggerTarget.parse(target);
+        this.target = targetSpec.text();
         this.targetCount = Math.max(1, targetCount);
         this.progress = 0;
     }
 
     private TaskTrigger(Type type, String target, int targetCount, int progress) {
         this.type = type;
-        this.target = target;
+        this.targetSpec = TriggerTarget.parse(target);
+        this.target = targetSpec.text();
         this.targetCount = targetCount;
         this.progress = clampProgress(progress);
     }
@@ -53,12 +56,21 @@ public class TaskTrigger {
     }
 
     /**
-     * 返回目标资源 ID。
+     * 返回规范化后的目标串（标签带 # 前缀，变体带规范 NBT）。
      *
-     * @return 目标资源 ID
+     * @return 目标串
      */
     public String getTarget() {
         return target;
+    }
+
+    /**
+     * 返回目标的解析结果，供匹配引擎与展示层读取标签 / NBT 信息。
+     *
+     * @return 目标解析结果
+     */
+    public TriggerTarget getTargetSpec() {
+        return targetSpec;
     }
 
     /**
@@ -130,7 +142,7 @@ public class TaskTrigger {
      */
     public static TaskTrigger fromNbt(CompoundTag nbt) {
         Type type = Type.parse(nbt.getStringOr(TYPE_KEY, ""));
-        String target = normalizeTarget(nbt.getStringOr(TARGET_KEY, ""));
+        String target = nbt.getStringOr(TARGET_KEY, "");
         int targetCount = Math.max(1, nbt.getIntOr(TARGET_COUNT_KEY, 1));
         int progress = nbt.getIntOr(PROGRESS_KEY, 0);
         return new TaskTrigger(type, target, targetCount, progress);
@@ -147,25 +159,45 @@ public class TaskTrigger {
     }
 
     /**
-     * 标准化目标资源 ID，空白值回退为空串（无效标记，不参与事件匹配）。
-     *
-     * @param target 原始目标
-     * @return 标准化后的目标
-     */
-    private static String normalizeTarget(String target) {
-        if (target == null) {
-            return "";
-        }
-        return target.trim();
-    }
-
-    /**
      * 判断触发器是否具备参与事件匹配的有效条件。
      *
      * @return 类型与目标均有效时返回 true
      */
     public boolean isValid() {
         return type != null && target != null && !target.isEmpty() && targetCount > 0;
+    }
+
+    /**
+     * 判断触发器是否可以被事件推进：除有效外，目标还必须解析成功且形式受该触发类型支持
+     * （标签与 NBT 变体仅收集 / 合成类可用）。不满足的触发器保留在任务上，但永不匹配。
+     *
+     * @return 可参与匹配时返回 true
+     */
+    public boolean canMatch() {
+        return isValid() && targetSpec.isValid() && TriggerTarget.isSupported(type, targetSpec);
+    }
+
+    /**
+     * 判定一次事件是否命中本触发器：可匹配，且目标形式（标签归属或物品 ID 相等）与 NBT 子集均满足。
+     *
+     * @param itemId        事件物品资源 ID
+     * @param eventNbt      事件物品 NBT；无 NBT 时传 null
+     * @param tagMembership 标签归属判定器：（标签 ID, 物品 ID）→ 是否属于该标签
+     * @return 命中时返回 true
+     */
+    public boolean matchesEvent(String itemId, CompoundTag eventNbt, java.util.function.BiPredicate<String, String> tagMembership) {
+        return canMatch() && targetSpec.matches(itemId, eventNbt, tagMembership);
+    }
+
+    /**
+     * 仅判定实际 NBT 是否满足本目标的 NBT 子集要求，不比较物品 ID 与标签归属。
+     * 供已按物品 ID 分桶的统计路径复用。
+     *
+     * @param itemNbt 实际物品 NBT；无 NBT 时传 null
+     * @return 满足要求时返回 true
+     */
+    public boolean matchesNbtOnly(CompoundTag itemNbt) {
+        return targetSpec.matchesNbt(itemNbt);
     }
 
     @Override

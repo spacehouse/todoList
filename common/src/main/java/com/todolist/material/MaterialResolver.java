@@ -20,7 +20,9 @@ import java.util.Set;
  *         最终材料清单跨分支汇总求和（结果等价于 DAG）；</li>
  *     <li><b>循环与深度保护</b>：递归路径去重（如 铁块 ↔ 铁锭）+ 深度上限 + 节点数上限；</li>
  *     <li><b>多候选输入</b>：配方使用物品标签/多选输入时，默认优先选择玩家当前已拥有的候选，
- *         其次是列表首项；玩家可在预览界面显式指定用哪一种替代材料；</li>
+ *         其次是列表首项；玩家可在预览界面显式指定用哪一种替代材料。
+ *         物品标签输入生成的任务按**标签**记账（任意成员物品均计入进度，见 {@link MaterialIngredient#tagId()}），
+ *         玩家显式指定替代材料后才固定为所选物品；</li>
  *     <li><b>多配方（D3）</b>：默认用 {@link MaterialRecipeSelector} 预选，可被选项覆盖。</li>
  * </ul>
  *
@@ -64,17 +66,18 @@ public final class MaterialResolver {
             return new MaterialPlan(null, Map.of(), 0, false);
         }
         Context context = new Context(index, safeOptions);
-        MaterialNode root = buildNode(itemId, Math.max(1, count), List.of(itemId), context, new LinkedHashSet<>(), 0);
+        MaterialNode root = buildNode(itemId, Math.max(1, count), List.of(itemId), null, context, new LinkedHashSet<>(), 0);
         return new MaterialPlan(root, context.leafTotals, context.nodeCount, context.truncated);
     }
 
     /**
      * 递归展开一个物品节点，返回该节点的子树。
      *
-     * @param itemId     物品资源 ID
+     * @param itemId     物品资源 ID（多候选取代表）
      * @param need       需求数量
      * @param candidates 多候选物品列表
-     * @param context     解析上下文
+     * @param tagId      节点来自物品标签时的标签资源 ID；否则为 null
+     * @param context    解析上下文
      * @param path       当前递归路径上的物品集合（用于循环检测）
      * @param depth      当前深度
      * @return 节点
@@ -82,38 +85,39 @@ public final class MaterialResolver {
     private static MaterialNode buildNode(String itemId,
                                          int need,
                                          List<String> candidates,
+                                         String tagId,
                                          Context context,
                                          Set<String> path,
                                          int depth) {
         if (context.nodeCount >= context.options.maxNodes()) {
             context.truncated = true;
-            return leaf(itemId, need, candidates, MaterialStopReason.NODE_LIMIT, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.NODE_LIMIT, context);
         }
         if (context.options.isStoppedByUser(itemId)) {
-            return leaf(itemId, need, candidates, MaterialStopReason.USER_STOPPED, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.USER_STOPPED, context);
         }
         if (path.contains(itemId)) {
             // 回到当前依赖链上的同一材料：不再展开，但仍保留推荐配方——
             // 界面据此显示功能方块节点，玩家还能切换成别的配方绕开这个环
             MaterialRecipe cyclic = chooseRecipe(itemId, context.index.findByOutput(itemId), context.options);
-            return leaf(itemId, need, candidates, MaterialStopReason.CYCLE, cyclic, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.CYCLE, cyclic, context);
         }
         List<MaterialRecipe> recipes = context.index.findByOutput(itemId);
         if (recipes.isEmpty()) {
-            return leaf(itemId, need, candidates, MaterialStopReason.NO_RECIPE, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.NO_RECIPE, context);
         }
         if (depth >= context.options.maxDepth()) {
-            return leaf(itemId, need, candidates, MaterialStopReason.MAX_DEPTH, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.MAX_DEPTH, context);
         }
         MaterialRecipe recipe = chooseRecipe(itemId, recipes, context.options);
         if (recipe == null) {
-            return leaf(itemId, need, candidates, MaterialStopReason.NO_RECIPE, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.NO_RECIPE, context);
         }
         // 默认只展开根节点的直接材料：更深层需要玩家在预览里逐节点「继续展开」。
         // 折叠节点也带上已选配方：预览里仍显示"未展开"，但生成的任务标题可以据此提示
         // 「用哪个功能方块做」（Phase E12）。
         if (depth >= context.options.defaultExpandDepth() && !context.options.isForceExpanded(itemId)) {
-            return leaf(itemId, need, candidates, MaterialStopReason.FOLDED, recipe, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.FOLDED, recipe, context);
         }
         int craftCount = ceilDiv(need, recipe.outputCount());
         // D7：熔炼/烧制类配方的输入视为最终材料；玩家可要求「继续展开」以覆盖该终止条件
@@ -132,11 +136,13 @@ public final class MaterialResolver {
                 continue;
             }
             int childNeed = craftCount * input.count();
+            // 玩家显式选定了替代材料：目标固定为所选物品；否则保留标签身份，按标签记账
+            String childTagId = isCandidatePinned(input, context.options) ? null : input.tagId();
             if (cooking) {
                 // D7：熔炼/烧制类配方的输入视为最终材料，不再继续反推
-                children.add(leaf(childId, childNeed, input.candidates(), MaterialStopReason.COOKING_INPUT, context));
+                children.add(leaf(childId, childNeed, input.candidates(), childTagId, MaterialStopReason.COOKING_INPUT, context));
             } else {
-                children.add(buildNode(childId, childNeed, input.candidates(), context, path, depth + 1));
+                children.add(buildNode(childId, childNeed, input.candidates(), childTagId, context, path, depth + 1));
             }
         }
         if (!cooking) {
@@ -145,10 +151,10 @@ public final class MaterialResolver {
         if (children.isEmpty()) {
             // 全部输入都指回依赖链上的材料：该物品只能作为最终材料终止，
             // 同样保留推荐配方，避免功能方块节点消失后无法再切换配方
-            return leaf(itemId, need, candidates, MaterialStopReason.CYCLE, recipe, context);
+            return leaf(itemId, need, candidates, tagId, MaterialStopReason.CYCLE, recipe, context);
         }
         context.nodeCount++;
-        return new MaterialNode(itemId, need, candidates, recipe, null, children);
+        return new MaterialNode(itemId, need, candidates, recipe, null, children, tagId);
     }
 
     /**
@@ -157,6 +163,7 @@ public final class MaterialResolver {
      * @param itemId     物品资源 ID
      * @param need       数量
      * @param candidates 多候选物品列表
+     * @param tagId      节点来自物品标签时的标签资源 ID；否则为 null
      * @param reason     停止展开的原因
      * @param context    解析上下文
      * @return 叶子节点
@@ -164,9 +171,10 @@ public final class MaterialResolver {
     private static MaterialNode leaf(String itemId,
                                      int need,
                                      List<String> candidates,
+                                     String tagId,
                                      MaterialStopReason reason,
                                      Context context) {
-        return leaf(itemId, need, candidates, reason, null, context);
+        return leaf(itemId, need, candidates, tagId, reason, null, context);
     }
 
     /**
@@ -175,6 +183,7 @@ public final class MaterialResolver {
      * @param itemId     物品资源 ID
      * @param need       数量
      * @param candidates 多候选物品列表
+     * @param tagId      节点来自物品标签时的标签资源 ID；否则为 null
      * @param reason     停止展开的原因
      * @param recipe     该物品的推荐配方；没有配方或不需要提示时传 null
      * @param context    解析上下文
@@ -183,12 +192,13 @@ public final class MaterialResolver {
     private static MaterialNode leaf(String itemId,
                                      int need,
                                      List<String> candidates,
+                                     String tagId,
                                      MaterialStopReason reason,
                                      MaterialRecipe recipe,
                                      Context context) {
         context.nodeCount++;
         context.leafTotals.merge(itemId, need, Integer::sum);
-        return new MaterialNode(itemId, need, candidates, recipe, reason, List.of());
+        return new MaterialNode(itemId, need, candidates, recipe, reason, List.of(), tagId);
     }
 
     /**
@@ -242,8 +252,22 @@ public final class MaterialResolver {
     }
 
     /**
+     * 判断玩家是否为该输入显式选定了替代材料。
+     * 显式选定意味着目标固定为所选物品，不再按标签记账；「背包已有优先」只是代表物品的选择，不算显式选定。
+     *
+     * @param input   配方输入项
+     * @param options 解析选项
+     * @return 玩家显式选定且所选物品在候选内时返回 true
+     */
+    private static boolean isCandidatePinned(MaterialIngredient input, MaterialResolveOptions options) {
+        String override = options.candidateOverride(input.representative());
+        return override != null && !override.isEmpty() && input.candidates().contains(override);
+    }
+
+    /**
      * 合并同一配方内重复出现的输入（原版合成配方按格子给出，重复材料会出现多次），
      * 避免同一物品被重复展开、放大向上取整误差。
+     * 合并键：标签输入用标签 ID，其余用代表物品——两个首项相同的不同标签不会被误并成一个。
      *
      * @param recipe 配方
      * @return 合并后的输入列表
@@ -251,7 +275,7 @@ public final class MaterialResolver {
     private static List<MaterialIngredient> mergeInputs(MaterialRecipe recipe) {
         Map<String, MaterialIngredient> merged = new LinkedHashMap<>();
         for (MaterialIngredient input : recipe.inputs()) {
-            String key = input.representative();
+            String key = input.isTagged() ? "#" + input.tagId() : input.representative();
             if (key.isEmpty()) {
                 continue;
             }
@@ -259,7 +283,7 @@ public final class MaterialResolver {
             if (existing == null) {
                 merged.put(key, input);
             } else {
-                merged.put(key, new MaterialIngredient(existing.candidates(), existing.count() + input.count()));
+                merged.put(key, new MaterialIngredient(existing.candidates(), existing.count() + input.count(), existing.tagId()));
             }
         }
         return new ArrayList<>(merged.values());
