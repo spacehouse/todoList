@@ -166,7 +166,6 @@ public final class NeoForgeNetworkBridge {
      * @return 客户端已连接且本地集成服存在时返回 true
      */
     public static boolean isLocalServerPresent() {
-        init();
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.getConnection() == null) {
             return false;
