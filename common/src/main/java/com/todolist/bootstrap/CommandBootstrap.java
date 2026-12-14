@@ -23,6 +23,7 @@ import com.todolist.permission.PermissionCenter.ViewScope;
 import com.todolist.project.Project;
 import com.todolist.project.ProjectManager;
 import com.todolist.project.ProjectNameFormatter;
+import com.todolist.project.ProjectTaskPermission;
 import com.todolist.task.Task;
 import com.todolist.task.TaskStorage;
 import com.todolist.task.TaskTrigger;
@@ -1593,12 +1594,16 @@ public final class CommandBootstrap {
         if (resolvedPath == null) {
             return sendCommandFailure(source, "command.todolist.import.file_not_found", normalizedFile);
         }
-        // 项目解析、个人作用域/归属校验与落库统一走公共导入入口，与客户端导入网络包共用同一套语义
+        // 项目解析、作用域/权限校验与落库统一走公共导入入口，与客户端导入网络包共用同一套语义
         TaskImportService.ImportResult result = TaskImportService.importFile(
                 source.getServer(), player, resolvedPath, projectSelector);
         switch (result.status()) {
             case SUCCESS:
-                syncTasksToPlayer(source.getServer(), player);
+                if (result.isTeamImport()) {
+                    TaskPackets.broadcastTeamTasks(source.getServer());
+                } else {
+                    syncTasksToPlayer(source.getServer(), player);
+                }
                 return sendCommandSuccess(
                         source,
                         COMMAND_SUCCESS,
@@ -1619,6 +1624,10 @@ public final class CommandBootstrap {
             case PROJECT_NOT_ALLOWED:
                 return sendCommandFailure(source, "command.todolist.import.project_not_allowed",
                         describeImportProjectName(result.projectId()));
+            case PROJECT_REQUIRED:
+                return sendCommandFailure(source, "command.todolist.import.project_required");
+            case SCOPE_MISMATCH:
+                return sendCommandFailure(source, "command.todolist.import.scope_mismatch");
             case STORAGE_FAILED:
             case STORAGE_UNAVAILABLE:
                 return sendStorageAwareCommandFailure(source, "command.todolist.import.failed",
@@ -3889,24 +3898,12 @@ public final class CommandBootstrap {
 
     /**
      * 判断指定项目是否允许被当前玩家用于任务关联。
+     *
+     * <p>具体权限矩阵统一由 {@link ProjectTaskPermission#canAddTask} 维护，
+     * 供命令新增任务、导入命令与导入网络包共用。
      */
     private static boolean canAddTaskToProject(ServerPlayer player, Project project) {
-        if (player == null || project == null) {
-            return false;
-        }
-        if (project.getScope() == Project.Scope.PERSONAL) {
-            String ownerUuid = project.getOwnerUuid();
-            return ownerUuid == null || ownerUuid.isEmpty() || ownerUuid.equals(player.getStringUUID());
-        }
-        if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-            return true;
-        }
-        boolean projectMember = isTeamProjectMember(player, project);
-        Role role = resolveProjectRole(player, project);
-        boolean allowMemberCreate = project.isAllowMemberCreate();
-        boolean allowAllPlayersClaimComplete = project.isAllowAllPlayersClaimComplete();
-        Context ctx = new Context(ViewScope.TEAM_ALL, false, false, false, false, false, projectMember, allowMemberCreate, allowAllPlayersClaimComplete);
-        return PermissionCenter.canPerform(Operation.ADD_TASK, role, ctx);
+        return ProjectTaskPermission.canAddTask(player, project);
     }
 
 
