@@ -3,7 +3,7 @@ package com.todolist.importer;
 import java.util.List;
 
 /**
- * 任务导入格式 v1 的数据载体（DTO），只承载 Gson 反序列化结果，不做任何校验。
+ * 任务导入格式 v1 / v2 的数据载体（DTO），只承载 Gson 反序列化结果，不做任何校验。
  *
  * <p>字段一律保留 JSON 原始值（可为 null / 非法值），合法性判定统一在
  * {@link TaskImporter} 中完成：导入必须严格校验并收集全部错误，不能静默降级
@@ -21,11 +21,16 @@ public final class TaskImportModels {
     }
 
     /**
-     * 导入文档根对象：{@code {"formatVersion": 1, "tasks": [...]}}。
+     * 导入文档根对象：{@code {"formatVersion": 2, "scope": "team", "tasks": [...]}}。
+     *
+     * <p>v1 文档没有 {@code scope} 字段，按个人任务处理；v2 起支持显式声明
+     * {@code personal} / {@code team}，缺省仍为 personal。
      */
     public static final class Document {
-        /** 格式版本号，当前仅支持 1 */
+        /** 格式版本号，支持 1 与 2 */
         public Integer formatVersion;
+        /** 导入作用域 personal / team，可选；v1 文档不允许出现，v2 缺省为 personal */
+        public String scope;
         /** 任务项列表 */
         public List<TaskItem> tasks;
     }
