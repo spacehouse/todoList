@@ -4,6 +4,7 @@ import com.todolist.TodoListNeoForge;
 import com.todolist.client.AdvancementCatalog;
 import com.todolist.gui.TodoScreen;
 import com.todolist.neoforge.network.NeoForgeNetworkBridge;
+import com.todolist.network.TaskImportPackets;
 import com.todolist.network.TaskPackets;
 import com.todolist.platform.DataPathProvider;
 import com.todolist.client.TodoToastRenderer;
@@ -119,6 +120,40 @@ public final class NeoForgeClientTaskPackets {
         NeoForgeNetworkBridge.registerClientReceiver(TaskPackets.MATERIAL_PLAN_ID, (client, handler, buf, responseSender) -> {
             java.util.Map.Entry<String, List<com.todolist.material.MaterialRecipe>> plan = TaskPackets.readMaterialPlan(buf);
             client.execute(() -> TodoScreen.applyMaterialPlan(plan.getKey(), plan.getValue()));
+        });
+
+        NeoForgeNetworkBridge.registerClientReceiver(TaskImportPackets.IMPORT_TASKS_RESULT_ID, (client, handler, buf, responseSender) -> {
+            TaskImportPackets.Receipt receipt;
+            try {
+                receipt = TaskImportPackets.readReceipt(buf);
+            } catch (RuntimeException exception) {
+                TodoListNeoForge.LOGGER.warn("Dropping malformed task import receipt: {}", exception.getMessage());
+                return;
+            }
+            client.execute(() -> ClientImportSupport.dispatchReceipt(receipt));
+        });
+
+        ClientImportSupport.setRequestSender(new ClientImportSupport.RequestSender() {
+            /**
+             * 服务端注册了导入通道、或当前连着本地集成服（同 JVM 必然已注册）时允许发送。
+             */
+            @Override
+            public boolean canSend() {
+                return NeoForgeNetworkBridge.isLocalServerPresent()
+                        || NeoForgeNetworkBridge.canSend(TaskImportPackets.IMPORT_TASKS_ID)
+                        || NeoForgeNetworkBridge.canSend(TaskImportPackets.IMPORT_TASKS_CHUNKED_ID);
+            }
+
+            /**
+             * 按负载大小自动选择单包或分块通道发送导入请求。
+             */
+            @Override
+            public void send(String json, String projectSelector) {
+                TaskImportPackets.sendRequest(json, projectSelector,
+                        NeoForgeNetworkBridge::sendToServer,
+                        channelId -> NeoForgeNetworkBridge.isLocalServerPresent()
+                                || NeoForgeNetworkBridge.canSend(channelId));
+            }
         });
     }
 
