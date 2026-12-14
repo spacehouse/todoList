@@ -1,5 +1,9 @@
 package com.todolist.material;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -21,7 +25,8 @@ import java.util.Set;
  * <p>覆盖 7 种原版配方类型：crafting / smelting / blasting / smoking / campfire /
  * stonecutting / smithing。输入统一从 {@link Recipe#getIngredients()} 读取，
  * 产物统一从 {@link Recipe#getResultItem(RegistryAccess)} 读取，
- * 因此物品标签也会被原版 {@link Ingredient} 展开为候选物品列表。
+ * 因此物品标签也会被原版 {@link Ingredient} 展开为候选物品列表；
+ * 标签输入另外保留标签身份，使生成的收集任务按标签记账（任意成员物品均计入进度）。
  */
 public final class VanillaMaterialRecipeResolver implements MaterialRecipeResolver {
 
@@ -114,7 +119,8 @@ public final class VanillaMaterialRecipeResolver implements MaterialRecipeResolv
     /**
      * 读取配方的输入项。
      * 每个 {@link Ingredient} 作为一个输入项（原版合成配方按格子给出，重复材料会出现多次），
-     * 其候选物品由 {@link Ingredient#getItems()} 展开（物品标签会展开成全部候选）。
+     * 其候选物品由 {@link Ingredient#getItems()} 展开（物品标签会展开成全部候选），
+     * 输入来自物品标签时另外记下标签身份（见 {@link #resolveIngredientTag}），供生成任务时按标签记账。
      *
      * @param recipe 配方
      * @return 输入项列表
@@ -147,9 +153,48 @@ public final class VanillaMaterialRecipeResolver implements MaterialRecipeResolv
             if (candidates.isEmpty()) {
                 continue;
             }
-            inputs.add(new MaterialIngredient(candidates, 1));
+            inputs.add(new MaterialIngredient(candidates, 1, resolveIngredientTag(ingredient)));
         }
         return inputs;
+    }
+
+    /**
+     * 取回配方输入的标签身份。
+     *
+     * <p>1.21 起 {@link Ingredient} 不再保留 {@code toJson()}，这里统一走公开的
+     * {@link Ingredient#CODEC} 编码，再从编码结果中读取标签形式（单个标签对象、单元素数组，
+     * 或新版 HolderSet 直接编码为标签字符串）。只有「单个值且恰为标签」的输入才算标签输入。
+     *
+     * @param ingredient 配方输入
+     * @return 标签资源 ID；不是标签输入或无法判定时返回 null
+     */
+    private static String resolveIngredientTag(Ingredient ingredient) {
+        JsonElement json;
+        try {
+            json = Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient).result().orElse(null);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+        if (json == null || json.isJsonNull()) {
+            return null;
+        }
+        String tag = null;
+        if (json.isJsonPrimitive() && json.getAsJsonPrimitive().isString()) {
+            tag = json.getAsString();
+        } else {
+            JsonObject object = null;
+            if (json instanceof JsonObject jsonObject) {
+                object = jsonObject;
+            } else if (json instanceof JsonArray array
+                    && array.size() == 1
+                    && array.get(0) instanceof JsonObject only) {
+                object = only;
+            }
+            if (object != null && object.has("tag") && object.get("tag").isJsonPrimitive()) {
+                tag = object.get("tag").getAsString();
+            }
+        }
+        return tag == null || tag.isEmpty() ? null : tag;
     }
 
     /**

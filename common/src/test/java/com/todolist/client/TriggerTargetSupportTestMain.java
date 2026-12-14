@@ -2,7 +2,9 @@ package com.todolist.client;
 
 import com.todolist.gui.testsupport.GuiTestSupport;
 import com.todolist.task.TaskTrigger;
+import com.todolist.trigger.TriggerTestSyntax;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * TriggerTargetSupport 离线自测入口，覆盖触发器目标到图标 / 显示名 / 默认标题的解析。
@@ -28,6 +30,105 @@ public final class TriggerTargetSupportTestMain {
         GuiTestSupport.runTestCase("TriggerTargetSupportTestMain.shouldEmbedItemMarkupInDefaultTitle", TriggerTargetSupportTestMain::shouldEmbedItemMarkupInDefaultTitle);
         GuiTestSupport.runTestCase("TriggerTargetSupportTestMain.shouldFallbackAdvancementDisplayNameToRawId", TriggerTargetSupportTestMain::shouldFallbackAdvancementDisplayNameToRawId);
         GuiTestSupport.runTestCase("TriggerTargetSupportTestMain.shouldBuildMaterialTaskTitleWithoutStation", TriggerTargetSupportTestMain::shouldBuildMaterialTaskTitleWithoutStation);
+        GuiTestSupport.runTestCase("TriggerTargetSupportTestMain.shouldResolveVariantIconAndTitleMarkup", TriggerTargetSupportTestMain::shouldResolveVariantIconAndTitleMarkup);
+        GuiTestSupport.runTestCase("TriggerTargetSupportTestMain.shouldNotResolveIconForUnknownTagOrUnsupportedTag", TriggerTargetSupportTestMain::shouldNotResolveIconForUnknownTagOrUnsupportedTag);
+        GuiTestSupport.runTestCase("TriggerTargetSupportTestMain.shouldBuildMaterialTaskTitleForTagTarget", TriggerTargetSupportTestMain::shouldBuildMaterialTaskTitleForTagTarget);
+        GuiTestSupport.runTestCase("TriggerTargetSupportTestMain.shouldBuildTargetDetailLines", TriggerTargetSupportTestMain::shouldBuildTargetDetailLines);
+    }
+
+    /** 测试用变体目标：治疗药水（写法随目标版本）。 */
+    private static String healingPotionTarget() {
+        return TriggerTestSyntax.potionCanonical();
+    }
+
+    /**
+     * 校验变体目标：图标引用为完整目标串，图标物品堆携带目标 NBT，默认标题内联变体标记，
+     * 显示名取该物品堆自己的名称而不是裸物品名。
+     */
+    private static void shouldResolveVariantIconAndTitleMarkup() {
+        GuiTestSupport.assertEquals(healingPotionTarget(),
+                TriggerTargetSupport.resolveIconId(TaskTrigger.Type.ITEM_COLLECT, healingPotionTarget()),
+                "变体目标的图标引用应是完整目标串");
+
+        ItemStack icon = TriggerTargetSupport.resolveIconStack(TaskTrigger.Type.ITEM_COLLECT, healingPotionTarget());
+        GuiTestSupport.assertFalse(icon.isEmpty(), "变体目标应解析出图标物品堆");
+        GuiTestSupport.assertEquals("minecraft:potion",
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(icon.getItem()).toString(),
+                "变体图标应是对应的物品");
+        GuiTestSupport.assertEquals("minecraft:healing", TriggerTestSyntax.potionEffectOf(icon),
+                "变体图标应携带目标变体数据");
+
+        TaskTrigger variantTrigger = new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, healingPotionTarget(), 3);
+        GuiTestSupport.assertEquals("[item:" + healingPotionTarget() + "]", titleTargetArgument(variantTrigger),
+                "变体目标的默认标题应内联变体标记");
+
+        String variantName = TriggerTargetSupport.resolveTargetDisplayName(TaskTrigger.Type.ITEM_COLLECT, healingPotionTarget());
+        String plainName = TriggerTargetSupport.resolveTargetDisplayName(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion");
+        GuiTestSupport.assertFalse(variantName.isEmpty(), "变体目标应有显示名");
+        GuiTestSupport.assertFalse(variantName.equals(healingPotionTarget()), "变体目标显示名不应回退为目标原文");
+        GuiTestSupport.assertFalse(plainName.equals(variantName), "治疗药水的显示名应区别于裸药水");
+    }
+
+    /**
+     * 校验无法解析的目标返回空图标：离线环境没有绑定任何标签数据，标签目标无成员故无图标；
+     * 非物品类遇到标签写法同样无法解析。
+     */
+    private static void shouldNotResolveIconForUnknownTagOrUnsupportedTag() {
+        GuiTestSupport.assertNull(TriggerTargetSupport.resolveIconId(TaskTrigger.Type.ITEM_COLLECT, "#todolist:not_bound"),
+                "没有成员的标签应返回空图标");
+        GuiTestSupport.assertNull(TriggerTargetSupport.resolveIconId(TaskTrigger.Type.KILL_ENTITY, "#minecraft:zombies"),
+                "击杀类不应把标签写法解析为图标");
+        GuiTestSupport.assertNull(TriggerTargetSupport.resolveIconId(TaskTrigger.Type.ITEM_COLLECT, "minecraft:potion{Potion:"),
+                "写法非法的目标应返回空图标");
+        GuiTestSupport.assertNull(TriggerTargetSupport.resolveIconId(TaskTrigger.Type.ITEM_COLLECT, "todolist:not_an_item{Potion:1}"),
+                "变体的物品未注册时应返回空图标");
+        GuiTestSupport.assertTrue(TriggerTargetSupport.resolveIconStack(TaskTrigger.Type.ITEM_COLLECT, "#todolist:not_bound").isEmpty(),
+                "没有成员的标签应返回空物品堆");
+    }
+
+    /**
+     * 校验材料反推任务标题对标签目标的处理：标签引用原样进入 [item:...] 标记。
+     */
+    private static void shouldBuildMaterialTaskTitleForTagTarget() {
+        net.minecraft.network.chat.contents.TranslatableContents contents = translatableContents(
+                TriggerTargetSupport.buildMaterialTaskTitle("#minecraft:planks", 8));
+        GuiTestSupport.assertNotNull(contents, "标签目标的材料任务标题应是可翻译组件");
+        GuiTestSupport.assertEquals("gui.todolist.material.task_title.collect", contents.getKey(),
+                "标签目标同样使用「收集」措辞");
+        GuiTestSupport.assertEquals("[item:#minecraft:planks]", contents.getArgs()[0],
+                "标题应内联标签标记");
+        GuiTestSupport.assertEquals(8, contents.getArgs()[1], "标题应带上需求数量");
+    }
+
+    /**
+     * 校验触发器的目标说明行：普通目标不产生说明，变体与标签目标各有一行，写法非法时给出无效提示。
+     */
+    private static void shouldBuildTargetDetailLines() {
+        GuiTestSupport.assertNull(TriggerTargetSupport.buildTargetDetail(
+                new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, "minecraft:iron_ingot", 32)),
+                "普通目标不需要目标说明");
+        GuiTestSupport.assertNull(TriggerTargetSupport.buildTargetDetail(null), "空触发器不应产生目标说明");
+
+        net.minecraft.network.chat.contents.TranslatableContents variant = translatableContents(
+                TriggerTargetSupport.buildTargetDetail(new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, healingPotionTarget(), 3)));
+        GuiTestSupport.assertNotNull(variant, "变体目标应产生说明行");
+        GuiTestSupport.assertEquals("gui.todolist.trigger.target_detail.variant", variant.getKey(),
+                "变体目标应使用变体说明键");
+        GuiTestSupport.assertEquals(healingPotionTarget(), variant.getArgs()[1], "变体说明应带上完整目标串");
+
+        net.minecraft.network.chat.contents.TranslatableContents tag = translatableContents(
+                TriggerTargetSupport.buildTargetDetail(new TaskTrigger(TaskTrigger.Type.ITEM_COLLECT, "#minecraft:planks", 8)));
+        GuiTestSupport.assertNotNull(tag, "标签目标应产生说明行");
+        GuiTestSupport.assertEquals("gui.todolist.trigger.target_detail.tag", tag.getKey(),
+                "标签目标应使用标签说明键");
+        GuiTestSupport.assertEquals("#minecraft:planks", tag.getArgs()[1], "标签说明应带上标签引用");
+        GuiTestSupport.assertEquals(0, tag.getArgs()[2], "离线环境标签没有成员，成员数应为 0");
+
+        net.minecraft.network.chat.contents.TranslatableContents invalid = translatableContents(
+                TriggerTargetSupport.buildTargetDetail(new TaskTrigger(TaskTrigger.Type.KILL_ENTITY, "#minecraft:zombies", 1)));
+        GuiTestSupport.assertNotNull(invalid, "类型不支持的目标应产生提示");
+        GuiTestSupport.assertEquals("gui.todolist.trigger.target_detail.invalid", invalid.getKey(),
+                "类型不支持的目标应提示写法无效");
     }
 
     /**
