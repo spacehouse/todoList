@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 任务导入格式 v1 的解析与转换器：把一份 JSON 导入文档转换为可直接入库的任务列表。
+ * 任务导入格式 v1 / v2 的解析与转换器：把一份 JSON 导入文档转换为可直接入库的任务列表。
  *
  * <p>处理流程分三步：Gson 反序列化 → 全量校验（收集所有错误）→ 两遍转换
  * （第一遍建任务并登记别名映射；第二遍按别名挂接父子关系）。
@@ -31,17 +31,25 @@ import java.util.Set;
  * 不会静默降级——与运行期 {@link TaskTrigger.Type#parse} 的容错回退语义刻意不同，
  * 因为导入文件来自外部工具（AI 生成 / JEI 附属 / 手工编写），错误必须显式暴露给生产者修复。
  *
- * <p>导入结果为**纯数据**：不写存储、不发网络包，由调用方（命令层）确认后走现有保存链路
+ * <p>v1 文档只含个人任务；v2 起顶层可声明 {@code scope: "personal" | "team"}（缺省 personal），
+ * 转换后的任务统一使用该作用域。作用域与目标项目的一致性、团队项目创建权限由
+ * {@code TaskImportService} 在落库前校验，本类只负责文档级解析。
+ *
+ * <p>导入结果为**纯数据**：不写存储、不发网络包，由调用方（命令层 / 网络包层）确认后走现有保存链路
  * （与 {@code MaterialTaskGenerator} 的纯数据约定一致）。
  * 错误明细使用「#任务序号 字段: 原因」的技术格式（面向 JSON 生产者排错），
  * 多语言提示由命令层包装。
  *
- * <p>格式规范见 {@code docs/completed/feat-task-import-format.md}。
+ * <p>格式规范见 {@code docs/completed/feat-task-import-format.md}（v1）与
+ * {@code docs/in-progress/feat-team-task-import.md}（v2 团队导入）。
  */
 public final class TaskImporter {
 
-    /** 当前支持的格式版本号 */
-    public static final int SUPPORTED_FORMAT_VERSION = 1;
+    /** 当前支持的最高格式版本号 */
+    public static final int SUPPORTED_FORMAT_VERSION = 2;
+
+    /** 当前支持的最低格式版本号（v1 文档继续可用） */
+    public static final int MIN_SUPPORTED_FORMAT_VERSION = 1;
 
     /** 单次导入任务数上限，防止误导入巨型文件拖垮存储与网络同步 */
     public static final int MAX_TASKS = 500;
@@ -219,9 +227,20 @@ public final class TaskImporter {
         if (document.formatVersion == null) {
             return failure(Result.ERROR_FORMAT, "#0 formatVersion: must be present");
         }
-        if (document.formatVersion != SUPPORTED_FORMAT_VERSION) {
-            return failure(Result.ERROR_FORMAT, "#0 formatVersion: expected " + SUPPORTED_FORMAT_VERSION
-                    + " but got " + document.formatVersion);
+        int formatVersion = document.formatVersion;
+        if (formatVersion < MIN_SUPPORTED_FORMAT_VERSION || formatVersion > SUPPORTED_FORMAT_VERSION) {
+            return failure(Result.ERROR_FORMAT, "#0 formatVersion: expected "
+                    + MIN_SUPPORTED_FORMAT_VERSION + " or " + SUPPORTED_FORMAT_VERSION
+                    + " but got " + formatVersion);
+        }
+        // scope 是 v2 新增字段：v1 文档出现该字段直接拒绝，避免「版本号没升但语义变了」的歧义
+        if (formatVersion == 1 && normalizedOrNull(document.scope) != null) {
+            return failure(Result.ERROR_FORMAT, "#0 scope: requires formatVersion 2");
+        }
+        Task.Scope scope = parseScope(document.scope);
+        if (scope == null) {
+            return failure(Result.ERROR_FORMAT, "#0 scope: expected personal or team but got '"
+                    + excerpt(document.scope) + "'");
         }
         List<TaskImportModels.TaskItem> items = document.tasks;
         if (items == null || items.isEmpty()) {
@@ -243,7 +262,7 @@ public final class TaskImporter {
             return failure(Result.ERROR_TOO_LARGE,
                     "#0 tasks: combined text size exceeds limit " + MAX_BATCH_TEXT_BYTES + " bytes");
         }
-        return new Result(convert(items, aliasIndexById, context), List.of(), null);
+        return new Result(convert(items, aliasIndexById, context, scope), List.of(), null);
     }
 
     /**
@@ -469,11 +488,13 @@ public final class TaskImporter {
      * @param items          任务项列表（已通过校验）
      * @param aliasIndexById 别名 → 任务序号映射
      * @param context        导入上下文
+     * @param scope          文档声明的作用域（缺省 PERSONAL）
      * @return 任务列表，顺序与文档一致（父任务在前、子任务紧随其后）
      */
     private static List<Task> convert(List<TaskImportModels.TaskItem> items,
                                       Map<String, Integer> aliasIndexById,
-                                      ImportContext context) {
+                                      ImportContext context,
+                                      Task.Scope scope) {
         List<Task> tasks = new ArrayList<>(items.size());
         Map<String, Task> taskByAlias = new LinkedHashMap<>();
         for (TaskImportModels.TaskItem item : items) {
@@ -490,7 +511,7 @@ public final class TaskImporter {
                         normalizedOrNull(item.trigger.target),
                         item.trigger.targetCount == null ? 1 : item.trigger.targetCount));
             }
-            task.setScope(Task.Scope.PERSONAL);
+            task.setScope(scope == null ? Task.Scope.PERSONAL : scope);
             if (context != null) {
                 task.setCreatorUuid(context.creatorUuid());
                 if (context.projectId() != null && !context.projectId().isEmpty()) {
@@ -543,6 +564,29 @@ public final class TaskImporter {
         if (!normalized.isEmpty()) {
             task.setTags(normalized);
         }
+    }
+
+    /**
+     * 解析文档作用域（大小写不敏感）：缺省 PERSONAL；非法值返回 null。
+     *
+     * <p>不复用 {@code Task.Scope} 的运行期解析：导入必须把非法作用域显式报错，
+     * 而不是静默回退到个人任务。
+     *
+     * @param raw 原始文本，可为 null
+     * @return 作用域；非法时为 null
+     */
+    private static Task.Scope parseScope(String raw) {
+        String normalized = normalizedOrNull(raw);
+        if (normalized == null) {
+            return Task.Scope.PERSONAL;
+        }
+        if ("personal".equalsIgnoreCase(normalized)) {
+            return Task.Scope.PERSONAL;
+        }
+        if ("team".equalsIgnoreCase(normalized)) {
+            return Task.Scope.TEAM;
+        }
+        return null;
     }
 
     /**
