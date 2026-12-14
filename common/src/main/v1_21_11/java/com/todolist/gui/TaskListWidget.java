@@ -609,6 +609,10 @@ public class TaskListWidget implements Renderable {
             lines.add(Component.translatable("gui.todolist.trigger.progress.hold_note")
                     .withStyle(net.minecraft.ChatFormatting.GRAY));
         }
+        Component targetDetail = com.todolist.client.TriggerTargetSupport.buildTargetDetail(trigger);
+        if (targetDetail != null) {
+            lines.add(targetDetail);
+        }
         return lines;
     }
 
