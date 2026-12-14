@@ -1,5 +1,6 @@
 package com.todolist.neoforge.network;
 
+import com.todolist.network.TaskImportPackets;
 import com.todolist.network.TaskPackets;
 
 /**
@@ -18,6 +19,12 @@ public final class NeoForgeTaskPacketRegistrar {
      */
     public static void register() {
         TaskPackets.setServerPacketSender(NeoForgeNetworkBridge::sendToPlayer);
+        TaskImportPackets.setServerPacketSender(NeoForgeNetworkBridge::sendToPlayer);
+
+        NeoForgeNetworkBridge.registerServerReceiver(TaskImportPackets.IMPORT_TASKS_ID, (server, player, handler, buf, responseSender) ->
+                TaskImportPackets.onImportTasksPacket(server, player, buf));
+        NeoForgeNetworkBridge.registerServerReceiver(TaskImportPackets.IMPORT_TASKS_CHUNKED_ID, (server, player, handler, buf, responseSender) ->
+                TaskImportPackets.onImportTasksChunkedPacket(server, player, buf));
 
         NeoForgeNetworkBridge.registerServerReceiver(TaskPackets.REPLACE_TASKS_ID, (server, player, handler, buf, responseSender) ->
                 TaskPackets.onReplaceTasksPacket(server, player, buf));

@@ -47,6 +47,7 @@ public final class CommandBootstrapImportIntegrationTestMain {
             runCase("shouldImportToSpecifiedProjectByNameSuccessfully", CommandBootstrapImportIntegrationTestMain::shouldImportToSpecifiedProjectByNameSuccessfully);
             runCase("shouldRejectImportWhenProjectMissing", CommandBootstrapImportIntegrationTestMain::shouldRejectImportWhenProjectMissing);
             runCase("shouldRejectImportWhenProjectIsTeam", CommandBootstrapImportIntegrationTestMain::shouldRejectImportWhenProjectIsTeam);
+            runCase("shouldRejectImportIntoOtherPlayersPersonalProject", CommandBootstrapImportIntegrationTestMain::shouldRejectImportIntoOtherPlayersPersonalProject);
         } finally {
             com.todolist.storage.H2StorageBootstrap.resetAllForTests();
             com.todolist.network.TaskPackets.setServerPacketSender(null);
@@ -355,6 +356,42 @@ public final class CommandBootstrapImportIntegrationTestMain {
             GuiTestSupport.assertNull(
                     findByTitle(CommandBootstrapIntegrationTestMain.loadPersonalTasks(player), "不应落库的团队项目任务"),
                     "团队项目导入不得落库");
+        } finally {
+            Files.deleteIfExists(importFile);
+        }
+    }
+
+    /**
+     * 校验指定的个人项目属于其他玩家时被拒绝且不落库。
+     *
+     * <p>归属校验随公共导入入口统一到命令与网络包两条路径，避免普通玩家把任务写进他人项目。
+     */
+    private static void shouldRejectImportIntoOtherPlayersPersonalProject() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000085", "import-proj-owner5", false);
+        TestMinecraftServer server = CommandBootstrapIntegrationTestMain.createServer(player);
+        CommandDispatcher<CommandSourceStack> dispatcher = CommandBootstrapIntegrationTestMain.createDispatcher();
+        com.todolist.project.Project project = new com.todolist.project.Project(
+                "他人个人项目", com.todolist.project.Project.Scope.PERSONAL,
+                "00000000-0000-0000-0000-0000000009ff");
+        project.setId("import-other-project");
+        TodoListCommon.getProjectManager().addProject(project);
+        Path importFile = importsDir().resolve("project-other.json");
+        writeImportFile(importFile, """
+                { "formatVersion": 1, "tasks": [ { "title": "不应落库的他人项目任务" } ] }
+                """);
+        try {
+            CapturingCommandSourceStack source = CommandBootstrapIntegrationTestMain.createSource(0, player, server);
+            int result = dispatcher.execute("todo import project-other.json 他人个人项目", source);
+
+            GuiTestSupport.assertEquals(0, result, "他人个人项目应返回失败");
+            CommandBootstrapIntegrationTestMain.assertContainsMessageKey(
+                    source.getFailureMessages(), "command.todolist.import.project_not_allowed",
+                    "越权项目未输出对应反馈");
+            GuiTestSupport.assertNull(
+                    findByTitle(CommandBootstrapIntegrationTestMain.loadPersonalTasks(player), "不应落库的他人项目任务"),
+                    "越权项目导入不得落库");
         } finally {
             Files.deleteIfExists(importFile);
         }
