@@ -368,6 +368,7 @@
   "command.todolist.import.too_large": "The import file or its total text size exceeds the limit. Please split it before importing.",
   "command.todolist.import.project_not_found": "Project not found: %s.",
   "command.todolist.import.project_not_personal": "Project \"%s\" is a team project; import only supports personal projects.",
+  "command.todolist.import.project_not_allowed": "Project \"%s\" belongs to another player; import is not allowed.",
   "command.todolist.import.failed": "Failed to import tasks, please try again later.",
   "command.todolist.task.done.success": "Task marked as completed: %s",
   "command.todolist.task.done.already_completed": "Task is already completed: %s",
