@@ -21,7 +21,9 @@ import java.util.function.Predicate;
  * 服务端校验决定——导入格式升级到 v2 时本协议不变。
  *
  * <p>服务端处理复用 {@link TaskImportService}，与 {@code /todo import} 命令共用同一落库入口；
- * 权限沿用现有 GUI 网络包语义（不检查命令权限），任何玩家都可以导入到自己的个人任务桶。
+ * 权限沿用现有 GUI 网络包语义（不检查命令权限）。个人作用域写入玩家个人任务桶，
+ * 团队作用域（文档 {@code scope=team}）写入团队桶并广播给所有在线玩家；
+ * 团队项目的创建权限仍由服务端按项目角色校验。
  */
 public final class TaskImportPackets {
 
@@ -53,6 +55,10 @@ public final class TaskImportPackets {
     public static final String CODE_PROJECT_NOT_PERSONAL = "project_not_personal";
     /** 目标个人项目属于他人结果码。 */
     public static final String CODE_PROJECT_NOT_ALLOWED = "project_not_allowed";
+    /** 团队导入未指定项目结果码。 */
+    public static final String CODE_PROJECT_REQUIRED = "project_required";
+    /** 文档作用域与目标项目不一致结果码。 */
+    public static final String CODE_SCOPE_MISMATCH = "scope_mismatch";
     /** 解析器未预见异常结果码。 */
     public static final String CODE_PARSE_FAILED = "parse_failed";
     /** 存储写失败结果码。 */
@@ -174,7 +180,7 @@ public final class TaskImportPackets {
     }
 
     /**
-     * 在服务端线程执行导入并回执；成功后全量同步个人任务，让客户端立即看到导入结果。
+     * 在服务端线程执行导入并回执；成功后按作用域同步：个人任务全量下发，团队任务广播。
      *
      * @param server  当前服务端
      * @param player  发包玩家
@@ -184,7 +190,11 @@ public final class TaskImportPackets {
         TaskImportService.ImportResult result = TaskImportService.importJson(
                 server, player, request.json(), request.projectSelector());
         if (result.isSuccess()) {
-            TaskPackets.syncTasksToPlayer(player);
+            if (result.isTeamImport()) {
+                TaskPackets.broadcastTeamTasks(server);
+            } else {
+                TaskPackets.syncTasksToPlayer(player);
+            }
         }
         sendReceipt(player, toReceipt(result));
     }
@@ -223,6 +233,10 @@ public final class TaskImportPackets {
                 return CODE_PROJECT_NOT_PERSONAL;
             case PROJECT_NOT_ALLOWED:
                 return CODE_PROJECT_NOT_ALLOWED;
+            case PROJECT_REQUIRED:
+                return CODE_PROJECT_REQUIRED;
+            case SCOPE_MISMATCH:
+                return CODE_SCOPE_MISMATCH;
             case PARSE_FAILED:
                 return CODE_PARSE_FAILED;
             case STORAGE_UNAVAILABLE:
