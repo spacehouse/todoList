@@ -10,14 +10,7 @@
 
 ## 待同步
 
-> 2026-11-21：【refactor】清理 NBT 文件存储残余，收敛为 H2 单链路——已在特性分支
-> `refactor/1.20.1-nbt-storage-removal`（基于 1.20.1）完成实现与回归（`:common:check` 全绿 +
-> 全平台构建成功），待同步其余维护分支；设计记录见 `docs/completed/nbt-storage-removal.md`。
-> 实机验证已完成（2026-11-21）：① 无头层 dev-fabric 服务端启动冒烟 PASS（`Done (6.153s)` +
-> 存储初始化正常）；② 视觉层真实实例（1.20.1-Fabric 0.19.5 + 特性分支 jar）进世界任务同步
-> 16 条 / H2 写入正常、待办 GUI 完整渲染（项目列表 + 未完成 6/已完成 8 分组）、
-> `/todo selftest run all` 12 场景全 PASS（`SELFTEST SUMMARY pass=12 fail=0 mode=player`）。
-> 成功链路已存记忆（todolist-smoke-test-chain），可复用。
+> (暂无)
 
 > 2026-11-08：本批功能（触发器全链路、材料反推、物品标题、selftest、H2 TCP 整体移除、多版本 HUD/Toast 修复）已全部同步至五条维护分支并实机验证通过；
 > H2 TCP 移除不再等待 CurseForge 对 1.4.2 的审核结果，随 1.4.3 发布直接取代；
@@ -57,7 +50,7 @@
 ## 已完成
 
 - 【feat】支持任务批量导入格式（JSON）v1（experimental）：命令 `/todo import <file> [项目]`（项目参数可选，ID/名称精确匹配，团队项目与缺失项目拒绝；仅个人任务、仅导入），离线 38 解析 + 11 命令集成用例，1.20.1 实机四轮冒烟 PASS。
-  本分支 cherry-pick 已应用（eda 随附冲突已解）；该分支处于 26 适配 WIP、编译基线未通，构建验证随 26 适配线进行（与 NBT 清理同步同处置）（feature 提交 23ff3bb，2026-11-22），设计见 `docs/completed/feat-task-import-format.md`
+  本分支 cherry-pick 后 v1_21_11 覆盖源集的 CommandBootstrap 独立副本需单独移植导入命令五成员（fix 9b7a169），1.21.11 构建绿 + 导入集成测试组 PASS（build-local-121x）（feature 提交 edadb6f，2026-11-22），设计见 `docs/completed/feat-task-import-format.md`
 - 【refactor】移除 H2 TCP 服务端与外部访问账号体系（CurseForge 审查硬约束）：外部排查改走备份副本路线；已随各分支 1.4.2+ 代码发布，CF 对 fabric-1.20.1-1.4.2 的审核不再等待，设计见 `docs/completed/h2-tcp-server-removal.md`
 - 【feat】支持子任务
 - 【fix】修复团队任务中父任务未按直属子任务聚合指派状态参与待领 / 我的视图与领取操作
@@ -89,6 +82,8 @@
 - 【fix】幽灵任务源头级联完成（Phase Y1）：父任务完成时（手动勾选 + 触发器达标两条路径）级联完成全部未完成后代，只切换完成态、不改写触发器进度，见 `docs/completed/feat-trigger-completion.md` Phase Y1
 - 【feat】材料反推（**experimental**，后续开发已冻结，合入后只修缺陷、不扩配方能力），见 `docs/completed/feat-material-task-generation.md`
 - 【feat】selftest 服务端自检基建：`/todo selftest` 12 场景两档 + verify-all 无头判定 + 测试面板按钮，手测人工项 21→16；顺带修复 H2 查询缺触发器列、Task 拷贝构造漏拷触发器、NeoForge 缺触发器接收与 Toast 渲染三个存量 bug
+
+- 【refactor】清理 NBT 文件存储残余，收敛为 H2 单链路（本分支 `3a536a6` cherry-pick 自 1.20.1 `90e6f39`，2026-11-22 同步完成）：1.21.11 构建绿 + `:common:check` 绿 + v1_21_11 覆盖源集 main/test 两侧清理 + **实机定向抽查 PASS**（EC_XY 实例 GUI/HUD/selftest 12 场景全正常）。设计记录见 `docs/completed/nbt-storage-removal.md`。
 
 ## 已废弃
 
