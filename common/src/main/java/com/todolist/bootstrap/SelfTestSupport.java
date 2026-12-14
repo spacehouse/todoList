@@ -2,6 +2,7 @@ package com.todolist.bootstrap;
 
 import com.todolist.TodoConstants;
 import com.todolist.TodoListCommon;
+import com.todolist.importer.TaskImportService;
 import com.todolist.material.MaterialIngredient;
 import com.todolist.material.MaterialPlan;
 import com.todolist.material.MaterialRecipe;
@@ -11,6 +12,8 @@ import com.todolist.material.MaterialResolver;
 import com.todolist.material.MaterialTaskContext;
 import com.todolist.material.MaterialTaskGenerator;
 import com.todolist.material.MaterialTaskMode;
+import com.todolist.network.TaskImportPackets;
+import com.todolist.network.TaskPackets;
 import com.todolist.storage.H2ConnectionProvider;
 import com.todolist.storage.H2StorageAvailability;
 import com.todolist.task.Task;
@@ -148,6 +151,8 @@ public final class SelfTestSupport {
                     SelfTestSupport::caseTriggerAdvancement),
             new SelfCase("persist-roundtrip", "引擎进度落库后重载保持", true,
                     SelfTestSupport::casePersistRoundtrip),
+            new SelfCase("import-json", "JSON 导入服务落库与回执映射", true,
+                    SelfTestSupport::caseImportJson),
             new SelfCase("trigger-cascade", "父任务级联完成真实数据版", true,
                     SelfTestSupport::caseTriggerCascade)
     );
@@ -504,6 +509,68 @@ public final class SelfTestSupport {
             assertStoredProgress(server, player, t.getId(), 10, true, "桶清空重载后继续推进");
         } finally {
             cleanupTask(server, player, t.getId());
+        }
+    }
+
+    /**
+     * 导入服务场景：把一段导入 JSON 交给公共导入入口（网络包与命令共用），
+     * 断言任务落库、父子关系、创建者与回执映射，最后恢复玩家任务快照。
+     *
+     * <p>这条场景在真实服务端与真实 H2 上执行，覆盖网络包入口在服务端侧依赖的
+     * 落库链路；网络编解码与请求分块由离线 taskImportPacketTest 覆盖。
+     */
+    private static void caseImportJson(MinecraftServer server, ServerPlayer player) throws Exception {
+        UUID uuid = player.getUUID();
+        TaskStorage storage = TodoListCommon.getTaskStorage();
+        List<Task> snapshot = storage.loadPersonalTasks(server, uuid);
+        try {
+            String json = """
+                    {
+                      "formatVersion": 1,
+                      "tasks": [
+                        { "id": "parent", "title": "selftest-导入父任务",
+                          "trigger": { "type": "ITEM_COLLECT", "target": "minecraft:iron_ingot", "targetCount": 3 } },
+                        { "title": "selftest-导入子任务", "parentId": "parent" }
+                      ]
+                    }
+                    """;
+            TaskImportService.ImportResult result = TaskImportService.importJson(server, player, json, null);
+            check(result.isSuccess(), "导入应成功，实际状态 " + result.status());
+            check(result.total() == 2, "导入任务数应为 2，实际 " + result.total());
+            check(result.subtaskCount() == 1, "导入子任务数应为 1，实际 " + result.subtaskCount());
+
+            TaskImportPackets.Receipt receipt = TaskImportPackets.toReceipt(result);
+            check(receipt.success(), "成功回执应为 success");
+            check(TaskImportPackets.CODE_SUCCESS.equals(receipt.code()),
+                    "成功回执码应为 ok，实际 " + receipt.code());
+            check(receipt.total() == 2 && receipt.parentCount() == 1 && receipt.subtaskCount() == 1,
+                    "回执计数应为 2/1/1，实际 " + receipt.total() + "/" + receipt.parentCount()
+                            + "/" + receipt.subtaskCount());
+
+            List<Task> reloaded = storage.loadPersonalTasks(server, uuid);
+            Task parent = null;
+            Task child = null;
+            for (Task task : reloaded) {
+                if ((TASK_MARK + "导入父任务").equals(task.getTitle())) {
+                    parent = task;
+                } else if ((TASK_MARK + "导入子任务").equals(task.getTitle())) {
+                    child = task;
+                }
+            }
+            check(parent != null, "导入父任务应落库");
+            check(child != null, "导入子任务应落库");
+            check(player.getStringUUID().equals(parent.getCreatorUuid()),
+                    "导入任务创建者应为执行玩家，实际 " + parent.getCreatorUuid());
+            check(parent.getId().equals(child.getParentTaskId()), "导入子任务应挂接到父任务");
+            check(parent.getTrigger() != null
+                            && TaskTrigger.Type.ITEM_COLLECT == parent.getTrigger().getType()
+                            && "minecraft:iron_ingot".equals(parent.getTrigger().getTarget()),
+                    "导入父任务的触发器应与文档一致");
+        } finally {
+            storage.savePersonalTasks(server, uuid, snapshot);
+            TaskTriggerService.invalidatePersonal(server, uuid);
+            // 恢复快照后同步一次，避免客户端残留在场景中导入的任务
+            TaskPackets.syncTasksToPlayer(player);
         }
     }
 

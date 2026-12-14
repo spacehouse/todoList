@@ -4,9 +4,12 @@ import com.todolist.compat.FabricNetworkingCompat;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 
 /**
- * Fabric 平台任务网络包注册器，统一委托到跨版本网络兼容层。
+ * Fabric 平台任务网络包注册器，统一委托到跨版本网络兼容层，负责任务同步/替换与任务导入的服务端接收器注册。
  */
 public final class FabricTaskPacketRegistrar {
+    /**
+     * 工具类不允许实例化。
+     */
     private FabricTaskPacketRegistrar() {
     }
 
@@ -15,6 +18,12 @@ public final class FabricTaskPacketRegistrar {
      */
     public static void register() {
         TaskPackets.setServerPacketSender(FabricNetworkingCompat::sendToClient);
+        TaskImportPackets.setServerPacketSender(FabricNetworkingCompat::sendToClient);
+
+        FabricNetworkingCompat.registerServerReceiver(TaskImportPackets.IMPORT_TASKS_ID, (server, player, buf) ->
+                TaskImportPackets.onImportTasksPacket(server, player, buf));
+        FabricNetworkingCompat.registerServerReceiver(TaskImportPackets.IMPORT_TASKS_CHUNKED_ID, (server, player, buf) ->
+                TaskImportPackets.onImportTasksChunkedPacket(server, player, buf));
 
         FabricNetworkingCompat.registerServerReceiver(TaskPackets.REPLACE_TASKS_ID, (server, player, buf) ->
                 TaskPackets.onReplaceTasksPacket(server, player, buf));
