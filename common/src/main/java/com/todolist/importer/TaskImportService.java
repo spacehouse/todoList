@@ -7,6 +7,7 @@ import com.todolist.network.ProjectPackets;
 import com.todolist.project.Project;
 import com.todolist.project.ProjectManager;
 import com.todolist.project.ProjectNameFormatter;
+import com.todolist.project.ProjectTaskPermission;
 import com.todolist.storage.StorageFailureNotifier;
 import com.todolist.task.Task;
 import com.todolist.task.TaskStorage;
@@ -18,16 +19,16 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * 任务导入的应用层入口：把「文档解析 → 目标项目解析 → 归属校验 → 个人任务桶落库」
+ * 任务导入的应用层入口：把「文档解析 → 目标项目解析 → 作用域/归属校验 → 落库」
  * 收敛到同一处，供 {@code /todo import} 命令与客户端导入网络包复用。
  *
  * <p>文档的解析与严格校验仍由 {@link TaskImporter} 负责（纯数据、无服务端上下文依赖）；
- * 本类只处理服务端上下文相关的部分：解析目标项目、校验个人作用域与归属、
- * 读取玩家个人任务桶并追加写回。导入格式 v2 引入团队任务时，只需在本类内部
- * 按文档内容分流作用域，网络协议无需变化。
+ * 本类只处理服务端上下文相关的部分：解析目标项目、校验文档作用域与目标项目一致、
+ * 校验个人项目归属 / 团队项目创建权限，然后按作用域写入个人桶或团队桶。
+ * 网络协议不携带作用域，因此格式 v2 的团队导入不需要改动协议。
  *
- * <p>本类不负责向客户端同步任务快照：命令层与网络包层在成功后可自行调用
- * {@code TaskPackets.syncTasksToPlayer}，保持本类只依赖存储与项目模型。
+ * <p>本类不负责向客户端同步任务快照：命令层与网络包层在成功后按
+ * {@link ImportResult#isTeamImport()} 选择个人同步或团队广播，保持本类只依赖存储与项目模型。
  */
 public final class TaskImportService {
 
@@ -47,10 +48,14 @@ public final class TaskImportService {
         SUCCESS,
         /** 显式指定的项目不存在 */
         PROJECT_NOT_FOUND,
-        /** 显式指定的项目是团队项目（v1 仅支持个人项目） */
+        /** 目标项目是团队项目，但文档声明为个人作用域（v1 文档也按个人处理） */
         PROJECT_NOT_PERSONAL,
-        /** 目标个人项目属于其他玩家，当前玩家无权写入 */
+        /** 目标项目无权写入（个人项目属他人 / 团队项目无创建权限） */
         PROJECT_NOT_ALLOWED,
+        /** 文档声明团队作用域，但没有显式指定团队项目 */
+        PROJECT_REQUIRED,
+        /** 文档作用域与目标项目作用域不一致 */
+        SCOPE_MISMATCH,
         /** 导入文档本身不合法（语法 / 版本 / 空 / 超限 / 字段校验失败） */
         INVALID_DOCUMENT,
         /** 解析器出现未预见的运行时异常 */
@@ -115,6 +120,28 @@ public final class TaskImportService {
         public List<String> errors() {
             return document == null ? List.of() : document.errors();
         }
+
+        /**
+         * 返回文档声明的作用域；无文档或解析失败时按 PERSONAL 处理。
+         *
+         * @return 导入作用域
+         */
+        public Task.Scope scope() {
+            if (document == null || document.tasks().isEmpty()) {
+                return Task.Scope.PERSONAL;
+            }
+            Task.Scope scope = document.tasks().get(0).getScope();
+            return scope == null ? Task.Scope.PERSONAL : scope;
+        }
+
+        /**
+         * 判断本次导入是否为团队任务（供调用方选择个人同步或团队广播）。
+         *
+         * @return 团队作用域返回 true
+         */
+        public boolean isTeamImport() {
+            return scope() == Task.Scope.TEAM;
+        }
     }
 
     /**
@@ -166,7 +193,7 @@ public final class TaskImportService {
     }
 
     /**
-     * 导入流程主干：解析目标项目 → 校验归属 → 解析文档 → 追加写回个人任务桶。
+     * 导入流程主干：解析目标项目 → 解析文档 → 校验作用域/权限 → 按作用域落库。
      *
      * @param server          当前服务端
      * @param player          执行导入的玩家
@@ -181,7 +208,7 @@ public final class TaskImportService {
         if (server == null || player == null) {
             return new ImportResult(Status.INVALID_REQUEST, null, null, 0, 0, null);
         }
-        TargetProject target = resolveTargetProject(player, projectSelector);
+        ProjectResolution target = resolveProjectCandidate(player, projectSelector);
         if (target.status() != Status.SUCCESS) {
             return new ImportResult(target.status(), target.projectId(), null, 0, 0, null);
         }
@@ -201,14 +228,26 @@ public final class TaskImportService {
         if (parsed == null || !parsed.isSuccess()) {
             return new ImportResult(Status.INVALID_DOCUMENT, target.projectId(), parsed, 0, 0, null);
         }
+        Task.Scope scope = parsed.tasks().get(0).getScope();
+        Status validation = validateTargetScope(player, target, scope);
+        if (validation != Status.SUCCESS) {
+            return new ImportResult(validation, target.projectId(), parsed, 0, 0, null);
+        }
         TaskStorage storage = TodoListCommon.getTaskStorage();
         try {
-            List<Task> tasks = storage.loadPersonalTasks(server, player.getUUID());
-            tasks.addAll(parsed.tasks());
-            storage.savePersonalTasks(server, player.getUUID(), tasks);
+            if (scope == Task.Scope.TEAM) {
+                List<Task> tasks = storage.loadTeamTasks();
+                tasks.addAll(parsed.tasks());
+                storage.saveTeamTasks(tasks);
+            } else {
+                List<Task> tasks = storage.loadPersonalTasks(server, player.getUUID());
+                tasks.addAll(parsed.tasks());
+                storage.savePersonalTasks(server, player.getUUID(), tasks);
+            }
             long subtasks = parsed.tasks().stream().filter(Task::isSubtask).count();
-            TodoConstants.LOGGER.info(LOG_PREFIX + "imported {} tasks ({} subtasks) for {} into project {}",
-                    parsed.tasks().size(), subtasks, player.getStringUUID(),
+            TodoConstants.LOGGER.info(LOG_PREFIX + "imported {} {} tasks ({} subtasks) for {} into project {}",
+                    parsed.tasks().size(), scope.name().toLowerCase(java.util.Locale.ROOT),
+                    subtasks, player.getStringUUID(),
                     target.projectId() == null ? "<ungrouped>" : target.projectId());
             return new ImportResult(Status.SUCCESS, target.projectId(), parsed,
                     parsed.tasks().size(), (int) subtasks, null);
@@ -223,32 +262,66 @@ public final class TaskImportService {
     }
 
     /**
-     * 解析目标项目。
+     * 解析目标项目候选（不校验作用域，作用域要等文档解析后才知道）。
      *
-     * <p>选择器为空时沿用任务新增的归属规则：优先当前激活的个人项目，其次默认个人项目，
-     * 都不合法时返回 null（任务不绑定项目）；选择器非空时必须精确命中个人项目，
-     * 且该项目的归属允许当前玩家写入。
+     * <p>选择器为空时沿用任务新增的归属规则：优先当前激活的个人项目，其次默认个人项目；
+     * 团队导入必须显式指定项目，因此空选择器只可能解析出个人项目（或未分组）。
      *
      * @param player          执行导入的玩家
      * @param projectSelector 目标项目选择器
-     * @return 解析结果（成功时 status 为 SUCCESS，projectId 可能为 null）
+     * @return 解析结果（成功时 projectId 可能为 null）
      */
-    private static TargetProject resolveTargetProject(ServerPlayer player, String projectSelector) {
+    private static ProjectResolution resolveProjectCandidate(ServerPlayer player, String projectSelector) {
         String normalizedSelector = projectSelector == null ? "" : projectSelector.trim();
         if (normalizedSelector.isEmpty()) {
-            return new TargetProject(Status.SUCCESS, resolveDefaultProjectId(player));
+            String defaultProjectId = resolveDefaultProjectId(player);
+            Project project = defaultProjectId == null
+                    ? null
+                    : TodoListCommon.getProjectManager().getProject(defaultProjectId);
+            return new ProjectResolution(Status.SUCCESS, project, defaultProjectId, false);
         }
         Project project = resolveProject(normalizedSelector, player);
         if (project == null) {
-            return new TargetProject(Status.PROJECT_NOT_FOUND, null);
+            return new ProjectResolution(Status.PROJECT_NOT_FOUND, null, null, true);
         }
-        if (project.getScope() != Project.Scope.PERSONAL) {
-            return new TargetProject(Status.PROJECT_NOT_PERSONAL, project.getId());
+        return new ProjectResolution(Status.SUCCESS, project, project.getId(), true);
+    }
+
+    /**
+     * 校验文档作用域与目标项目是否匹配、当前玩家是否有写入权限。
+     *
+     * <ul>
+     *   <li>团队作用域：必须显式指定团队项目；目标不是团队项目 → {@code SCOPE_MISMATCH}；
+     *       无团队任务创建权限 → {@code PROJECT_NOT_ALLOWED}</li>
+     *   <li>个人作用域：目标不能是团队项目（v1 文档维持原有 {@code PROJECT_NOT_PERSONAL} 反馈）；
+     *       个人项目必须无主或本人所有</li>
+     * </ul>
+     *
+     * @param player 执行导入的玩家
+     * @param target 目标项目解析结果
+     * @param scope  文档作用域
+     * @return 校验通过的 SUCCESS，或具体失败状态
+     */
+    private static Status validateTargetScope(ServerPlayer player, ProjectResolution target, Task.Scope scope) {
+        if (scope == Task.Scope.TEAM) {
+            if (!target.explicit() || target.project() == null) {
+                return Status.PROJECT_REQUIRED;
+            }
+            if (target.project().getScope() != Project.Scope.TEAM) {
+                return Status.SCOPE_MISMATCH;
+            }
+            if (!ProjectTaskPermission.canAddTask(player, target.project())) {
+                return Status.PROJECT_NOT_ALLOWED;
+            }
+            return Status.SUCCESS;
         }
-        if (!isProjectBindable(project, player)) {
-            return new TargetProject(Status.PROJECT_NOT_ALLOWED, project.getId());
+        if (target.project() != null && target.project().getScope() != Project.Scope.PERSONAL) {
+            return Status.PROJECT_NOT_PERSONAL;
         }
-        return new TargetProject(Status.SUCCESS, project.getId());
+        if (target.project() != null && !isProjectBindable(target.project(), player)) {
+            return Status.PROJECT_NOT_ALLOWED;
+        }
+        return Status.SUCCESS;
     }
 
     /**
@@ -348,8 +421,10 @@ public final class TaskImportService {
      * 目标项目解析的中间结果。
      *
      * @param status    解析状态
+     * @param project   目标项目对象（未分组 / 未找到时为 null）
      * @param projectId 目标项目 ID（成功且未分组时为 null）
+     * @param explicit  是否由调用方显式指定（团队导入要求显式指定）
      */
-    private record TargetProject(Status status, String projectId) {
+    private record ProjectResolution(Status status, Project project, String projectId, boolean explicit) {
     }
 }
