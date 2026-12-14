@@ -14,6 +14,7 @@ import com.todolist.material.MaterialTaskGenerator;
 import com.todolist.material.MaterialTaskMode;
 import com.todolist.network.TaskImportPackets;
 import com.todolist.network.TaskPackets;
+import com.todolist.project.Project;
 import com.todolist.storage.H2ConnectionProvider;
 import com.todolist.storage.H2StorageAvailability;
 import com.todolist.task.Task;
@@ -153,6 +154,8 @@ public final class SelfTestSupport {
                     SelfTestSupport::casePersistRoundtrip),
             new SelfCase("import-json", "JSON 导入服务落库与回执映射", true,
                     SelfTestSupport::caseImportJson),
+            new SelfCase("team-import", "团队项目 JSON 导入落库与未指派语义", true,
+                    SelfTestSupport::caseTeamImport),
             new SelfCase("trigger-cascade", "父任务级联完成真实数据版", true,
                     SelfTestSupport::caseTriggerCascade)
     );
@@ -571,6 +574,77 @@ public final class SelfTestSupport {
             TaskTriggerService.invalidatePersonal(server, uuid);
             // 恢复快照后同步一次，避免客户端残留在场景中导入的任务
             TaskPackets.syncTasksToPlayer(player);
+        }
+    }
+
+    /**
+     * 团队导入场景：临时团队项目 + v2 团队文档，断言团队桶落库、未指派语义与回执映射，
+     * 最后恢复团队任务快照并删除临时项目。
+     *
+     * <p>发布局域网 / 专用服上的真实团队可见性由实机冒烟覆盖；本场景在真实服务端与真实 H2 上
+     * 验证导入服务（网络包与命令共用的落库入口）的团队分支。
+     */
+    private static void caseTeamImport(MinecraftServer server, ServerPlayer player) throws Exception {
+        UUID uuid = player.getUUID();
+        TaskStorage storage = TodoListCommon.getTaskStorage();
+        List<Task> teamSnapshot = storage.loadTeamTasks();
+        int personalCount = storage.loadPersonalTasks(server, uuid).size();
+        String projectId = "selftest-team-import-project";
+        Project project = new Project(TASK_MARK + "团队导入项目", Project.Scope.TEAM, uuid.toString());
+        project.setId(projectId);
+        project.addMember(uuid.toString(), Project.ProjectRole.PROJECT_MANAGER, player.getName().getString());
+        TodoListCommon.getProjectManager().addProject(project);
+        try {
+            String json = """
+                    {
+                      "formatVersion": 2,
+                      "scope": "team",
+                      "tasks": [
+                        { "id": "parent", "title": "selftest-团队导入父任务",
+                          "trigger": { "type": "ITEM_COLLECT", "target": "minecraft:iron_ingot", "targetCount": 3 } },
+                        { "title": "selftest-团队导入子任务", "parentId": "parent" }
+                      ]
+                    }
+                    """;
+            TaskImportService.ImportResult result = TaskImportService.importJson(server, player, json, projectId);
+            check(result.isSuccess(), "团队导入应成功，实际状态 " + result.status());
+            check(result.isTeamImport(), "结果应标记为团队导入");
+            check(result.total() == 2, "团队导入任务数应为 2，实际 " + result.total());
+            check(result.subtaskCount() == 1, "团队导入子任务数应为 1，实际 " + result.subtaskCount());
+
+            TaskImportPackets.Receipt receipt = TaskImportPackets.toReceipt(result);
+            check(receipt.success(), "团队导入成功回执应为 success");
+            check(TaskImportPackets.CODE_SUCCESS.equals(receipt.code()),
+                    "团队导入成功回执码应为 ok，实际 " + receipt.code());
+
+            List<Task> teamTasks = storage.loadTeamTasks();
+            Task parent = null;
+            Task child = null;
+            for (Task task : teamTasks) {
+                if ((TASK_MARK + "团队导入父任务").equals(task.getTitle())) {
+                    parent = task;
+                } else if ((TASK_MARK + "团队导入子任务").equals(task.getTitle())) {
+                    child = task;
+                }
+            }
+            check(parent != null, "团队导入父任务应落库");
+            check(child != null, "团队导入子任务应落库");
+            check(parent.getScope() == Task.Scope.TEAM, "团队任务作用域应为 TEAM");
+            check(projectId.equals(parent.getProjectId()), "团队任务应归属临时团队项目");
+            check(player.getStringUUID().equals(parent.getCreatorUuid()),
+                    "团队任务创建者应为执行玩家，实际 " + parent.getCreatorUuid());
+            check(parent.getAssigneeUuid() == null || parent.getAssigneeUuid().isEmpty(),
+                    "导入的团队任务应保持未指派");
+            check(parent.getId().equals(child.getParentTaskId()), "团队子任务应挂接父任务");
+            check(parent.getTrigger() != null && parent.getTrigger().getProgress() == 0,
+                    "未指派团队任务的触发器进度应保持 0");
+            check(storage.loadPersonalTasks(server, uuid).size() == personalCount,
+                    "团队导入不得写入个人桶");
+        } finally {
+            storage.saveTeamTasks(teamSnapshot);
+            TodoListCommon.getProjectManager().deleteProject(projectId);
+            com.todolist.project.ProjectSaveDebouncer.requestSave(server, Project.Scope.TEAM);
+            TaskPackets.broadcastTeamTasks(server);
         }
     }
 

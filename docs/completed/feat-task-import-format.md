@@ -1,6 +1,8 @@
 # 任务批量导入格式（JSON）v1
 
 > 状态：**experimental**（2026-11-22 立项，在验证分支 `verify/1.20.1-feat-task-import` 实施）
+> v2 扩展（2026-11-29）：顶层可选 `scope: "personal" | "team"`，支持团队项目导入（团队任务默认未指派）；
+> v1 文档保持零改动可用。详见 `docs/in-progress/feat-team-task-import.md`。
 > 关联：`docs/completed/feat-material-task-generation.md` §0.4（外部承接路线第 2 条）、
 > `docs/completed/feat-trigger-completion.md`（触发器语义底座）、`docs/completed/feat-item-title-markup.md`（标题物品 markup）
 

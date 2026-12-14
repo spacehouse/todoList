@@ -36,6 +36,10 @@ public final class TaskImporterTestMain {
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectUnknownParentAlias", TaskImporterTestMain::shouldRejectUnknownParentAlias);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectDuplicateAlias", TaskImporterTestMain::shouldRejectDuplicateAlias);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectUnsupportedFormatVersion", TaskImporterTestMain::shouldRejectUnsupportedFormatVersion);
+        CommandTestSupport.runTestCase("TaskImporterTestMain.shouldAcceptTeamScopeInV2", TaskImporterTestMain::shouldAcceptTeamScopeInV2);
+        CommandTestSupport.runTestCase("TaskImporterTestMain.shouldDefaultToPersonalScopeInV2", TaskImporterTestMain::shouldDefaultToPersonalScopeInV2);
+        CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectInvalidScope", TaskImporterTestMain::shouldRejectInvalidScope);
+        CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectScopeInV1", TaskImporterTestMain::shouldRejectScopeInV1);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectMissingFormatVersion", TaskImporterTestMain::shouldRejectMissingFormatVersion);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectEmptyTaskList", TaskImporterTestMain::shouldRejectEmptyTaskList);
         CommandTestSupport.runTestCase("TaskImporterTestMain.shouldRejectTooManyTasks", TaskImporterTestMain::shouldRejectTooManyTasks);
@@ -268,12 +272,87 @@ public final class TaskImporterTestMain {
      */
     private static void shouldRejectUnsupportedFormatVersion() {
         String json = """
-                { "formatVersion": 2, "tasks": [ { "title": "任务" } ] }
+                { "formatVersion": 99, "tasks": [ { "title": "任务" } ] }
                 """;
         TaskImporter.Result result = TaskImporter.importTasks(json, null);
 
         GuiTestSupport.assertFalse(result.isSuccess(), "不支持的版本应失败");
         GuiTestSupport.assertEquals(TaskImporter.Result.ERROR_FORMAT, result.documentErrorCode(), "版本错误应归类为格式错误");
+    }
+
+    /**
+     * 验证 v2 文档声明 team 作用域时，所有任务按团队作用域转换。
+     */
+    private static void shouldAcceptTeamScopeInV2() {
+        String json = """
+                {
+                  "formatVersion": 2,
+                  "scope": "team",
+                  "tasks": [
+                    { "id": "parent", "title": "团队父任务" },
+                    { "title": "团队子任务", "parentId": "parent" }
+                  ]
+                }
+                """;
+        TaskImporter.Result result = TaskImporter.importTasks(json,
+                new TaskImporter.ImportContext("creator-1", "team-project-1"));
+
+        GuiTestSupport.assertTrue(result.isSuccess(), "v2 team 文档应解析成功：" + result.errors());
+        GuiTestSupport.assertEquals(2, result.tasks().size(), "应转换 2 条任务");
+        for (com.todolist.task.Task task : result.tasks()) {
+            GuiTestSupport.assertEquals(com.todolist.task.Task.Scope.TEAM, task.getScope(),
+                    "团队文档的任务作用域应为 TEAM");
+            GuiTestSupport.assertEquals("team-project-1", task.getProjectId(), "任务应带上目标团队项目");
+            GuiTestSupport.assertEquals("creator-1", task.getCreatorUuid(), "任务创建者应来自上下文");
+            GuiTestSupport.assertTrue(task.getAssigneeUuid() == null || task.getAssigneeUuid().isEmpty(),
+                    "导入任务不应带领取人");
+        }
+    }
+
+    /**
+     * 验证 v2 文档缺省 scope 时仍按个人任务处理。
+     */
+    private static void shouldDefaultToPersonalScopeInV2() {
+        String json = """
+                { "formatVersion": 2, "tasks": [ { "title": "缺省作用域任务" } ] }
+                """;
+        TaskImporter.Result result = TaskImporter.importTasks(json, null);
+
+        GuiTestSupport.assertTrue(result.isSuccess(), "v2 缺省 scope 应解析成功：" + result.errors());
+        GuiTestSupport.assertEquals(com.todolist.task.Task.Scope.PERSONAL,
+                result.tasks().get(0).getScope(), "缺省作用域应为 PERSONAL");
+    }
+
+    /**
+     * 验证非法 scope 值按格式错误拒绝。
+     */
+    private static void shouldRejectInvalidScope() {
+        String json = """
+                { "formatVersion": 2, "scope": "guild", "tasks": [ { "title": "任务" } ] }
+                """;
+        TaskImporter.Result result = TaskImporter.importTasks(json, null);
+
+        GuiTestSupport.assertFalse(result.isSuccess(), "非法 scope 应失败");
+        GuiTestSupport.assertEquals(TaskImporter.Result.ERROR_FORMAT, result.documentErrorCode(),
+                "非法 scope 应归类为格式错误");
+        GuiTestSupport.assertTrue(result.errors().get(0).contains("scope"),
+                "错误应指出 scope 字段");
+    }
+
+    /**
+     * 验证 v1 文档出现 scope 字段时被拒绝（避免版本号未升但语义变化）。
+     */
+    private static void shouldRejectScopeInV1() {
+        String json = """
+                { "formatVersion": 1, "scope": "team", "tasks": [ { "title": "任务" } ] }
+                """;
+        TaskImporter.Result result = TaskImporter.importTasks(json, null);
+
+        GuiTestSupport.assertFalse(result.isSuccess(), "v1 文档不应接受 scope 字段");
+        GuiTestSupport.assertEquals(TaskImporter.Result.ERROR_FORMAT, result.documentErrorCode(),
+                "v1 + scope 应归类为格式错误");
+        GuiTestSupport.assertTrue(result.errors().get(0).contains("formatVersion 2"),
+                "错误应提示需要 formatVersion 2");
     }
 
     /**
