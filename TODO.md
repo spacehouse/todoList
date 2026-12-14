@@ -2,7 +2,7 @@
 
 本文用于记录当前项目的整体改动状态，按 `进行中`、`待同步`、`计划中`、`已完成`、`已废弃` 五类维护，便于后续排期、分支同步与回归验证。
 
-更新日期：`2026-12-14`
+更新日期：`2026-12-15`
 
 ## 进行中
 
@@ -11,6 +11,9 @@
 ## 待同步
 
 > (暂无)
+
+> 2026-12-15：已完成全量在线构建补验（1.20.1 `:common:check`、1.20.x 1.20.1/1.20.3、1.21.9-1.21.11 1.21.9/1.21.10/1.21.11、26.1.x 26.1/26.1.1、26.2、26.3、26.x 1.21.11 全部 build PASS；26.x 与 1.21.9-1.21.11 源码无差异）。本分支验证结论见「已完成」区，经验见文末「构建验证经验」。
+
 > 2026-11-08：本批功能（触发器全链路、材料反推、物品标题、selftest、H2 TCP 整体移除、多版本 HUD/Toast 修复）已全部同步至五条维护分支并实机验证通过；
 > H2 TCP 移除不再等待 CurseForge 对 1.4.2 的审核结果，随 1.4.3 发布直接取代；
 > 1.4.3 发布准备完成：版本号、中英文变更日志与 README / FEATURES / ROADMAP 已同步更新。
@@ -48,9 +51,9 @@
 
 ## 已完成
 
-- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：本分支已同步（feature 提交 `b1f16f1`，2026-12-14）——1.20.1~1.20.4 沿用 NBT 子集写法，1.20.5/1.20.6 通过 mc1205 覆盖为 DataComponent 写法（`物品ID[组件=SNBT,...]`），含 H2 schema v4、材料反推标签身份与 4 个 selftest 场景；1.20.4/1.20.6 `:common:check` 与 Fabric/Forge 编译通过，设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
-- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：本分支已同步（feature 提交 `9534844`，2026-12-14）——新增导入请求/分块/回执三通道与 `TaskImportService`/`ClientImportSupport`，Fabric 走 `FabricNetworkingCompat`，Forge 放行未发布单人本地集成服；selftest `import-json` 与离线集成用例通过，1.20.4/1.20.6 全量 `:common:check` 通过，设计见 `docs/completed/feat-task-import-network-packet.md`
-- 【feat】团队项目任务导入（导入格式 v2）（experimental）：本分支已同步（feature 提交 `ec903da`，2026-12-14）——文档顶层 `scope` 声明作用域、团队任务默认未指派、`ProjectTaskPermission` 统一权限，命令与网络包按作用域分别个人同步或团队广播；selftest `team-import` 与离线用例通过，1.20.4/1.20.6 全量 `:common:check` 通过，设计见 `docs/completed/feat-team-task-import.md`
+- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：本分支已同步（feature 提交 `b1f16f1`，2026-12-14）——1.20.1~1.20.4 沿用 NBT 子集写法，1.20.5/1.20.6 通过 mc1205 覆盖为 DataComponent 写法（`物品ID[组件=SNBT,...]`），含 H2 schema v4、材料反推标签身份与 4 个 selftest 场景；1.20.4/1.20.6 `:common:check` 与 Fabric/Forge 编译通过；2026-12-15 在线补验 1.20.1/1.20.3 build 全绿，设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
+- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：本分支已同步（feature 提交 `9534844`，2026-12-14）——新增导入请求/分块/回执三通道与 `TaskImportService`/`ClientImportSupport`，Fabric 走 `FabricNetworkingCompat`，Forge 放行未发布单人本地集成服；selftest `import-json` 与离线集成用例通过，1.20.4/1.20.6 全量 `:common:check` 通过；2026-12-15 在线补验 1.20.1/1.20.3 build 全绿，设计见 `docs/completed/feat-task-import-network-packet.md`
+- 【feat】团队项目任务导入（导入格式 v2）（experimental）：本分支已同步（feature 提交 `ec903da`，2026-12-14）——文档顶层 `scope` 声明作用域、团队任务默认未指派、`ProjectTaskPermission` 统一权限，命令与网络包按作用域分别个人同步或团队广播；selftest `team-import` 与离线用例通过，1.20.4/1.20.6 全量 `:common:check` 通过；2026-12-15 在线补验 1.20.1/1.20.3 build 全绿，设计见 `docs/completed/feat-team-task-import.md`
 - 【feat】支持任务批量导入格式（JSON）v1（experimental）：命令 `/todo import <file> [项目]`（项目参数可选，ID/名称精确匹配，团队项目与缺失项目拒绝；仅个人任务、仅导入），离线 38 解析 + 11 命令集成用例，1.20.1 实机四轮冒烟 PASS。
   本分支 cherry-pick 干净落位；1.20.4 check 绿 + 1.20.6 构建绿（build-local-120x）（feature 提交 01dd31c，2026-11-22），设计见 `docs/completed/feat-task-import-format.md`
 - 【refactor】移除 H2 TCP 服务端与外部访问账号体系（CurseForge 审查硬约束）：外部排查改走备份副本路线；已随各分支 1.4.2+ 代码发布，CF 对 fabric-1.20.1-1.4.2 的审核不再等待，设计见 `docs/completed/h2-tcp-server-removal.md`
@@ -85,7 +88,7 @@
 - 【feat】材料反推（**experimental**，后续开发已冻结，合入后只修缺陷、不扩配方能力），见 `docs/completed/feat-material-task-generation.md`
 - 【feat】selftest 服务端自检基建：`/todo selftest` 12 场景两档 + verify-all 无头判定 + 测试面板按钮，手测人工项 21→16；顺带修复 H2 查询缺触发器列、Task 拷贝构造漏拷触发器、NeoForge 缺触发器接收与 Toast 渲染三个存量 bug
 
-- 【refactor】清理 NBT 文件存储残余，收敛为 H2 单链路（2026-11-21 完成全分支同步与 push）：1.20.1 基线 `90e6f39` 合入，其余分支 cherry-pick 同步——1.20.x `d791196`（NbtIoCompat 适配）、1.21.1 `787b33e`、1.21.x `6e21e1b`、1.21.9-11 `3a536a6`（v1_21_11 覆盖副本 main/test 两侧清理）、26.1.x `4c5a2c6`（26 Screen API 合并）、26.2 `2fe298b`、26.3 `2ba8ea8`、26.x `91a3f1a`（26 适配 WIP 分支，验证随适配线）。逐分支离线 check/构建绿；核心存储四文件跨分支逐字节一致。实机：1.20.1 全量 PASS、1.21.9-11 定向抽查 PASS（覆盖副本 GUI/HUD/selftest 全正常）；1.20.4 冒烟部分完成（Quick Play/同步/HUD PASS；selftest 因旧世界权限已修 allowCommands + 1.20.2+ Screen 焦点门控未完成）。剩余分支实机 selftest 冒烟依赖**多人模式测试链路**（runServer + Quick Play Multiplayer + CreateDesktop 桌面隔离），单独立项待基建；设计记录见 `docs/completed/nbt-storage-removal.md`。
+- 【refactor】清理 NBT 文件存储残余，收敛为 H2 单链路（2026-11-21 完成全分支同步与 push）：1.20.1 基线 `90e6f39` 合入，其余分支 cherry-pick 同步——1.20.x `d791196`（NbtIoCompat 适配）、1.21.1 `787b33e`、1.21.x `6e21e1b`、1.21.9-11 `3a536a6`（v1_21_11 覆盖副本 main/test 两侧清理）、26.1.x `4c5a2c6`（26 Screen API 合并）、26.2 `2fe298b`、26.3 `2ba8ea8`、26.x `91a3f1a`（后续已补齐 v1_21_11 覆盖副本漂移并对齐 1.21.9-1.21.11 代码基线）。逐分支离线 check/构建绿；核心存储四文件跨分支逐字节一致。实机：1.20.1 全量 PASS、1.21.9-11 定向抽查 PASS（覆盖副本 GUI/HUD/selftest 全正常）；1.20.4 冒烟部分完成（Quick Play/同步/HUD PASS；selftest 因旧世界权限已修 allowCommands + 1.20.2+ Screen 焦点门控未完成）。剩余分支实机 selftest 冒烟依赖**多人模式测试链路**（runServer + Quick Play Multiplayer + CreateDesktop 桌面隔离），单独立项待基建；设计记录见 `docs/completed/nbt-storage-removal.md`。
 
 ## 已废弃
 
@@ -112,3 +115,9 @@
 
 - **experimental 转正条件**：拿到社区反馈（Issue / 评论 / 实际使用报告）后方可转正——移入对应正式分区并去掉 experimental 标注；长期无反馈的实验性功能到期冻结或移除。
 - 评审模板与示例：`docs/planned/requirement-review-template.md`。
+
+### 构建验证经验（2026-12-15 全量验证）
+
+- 离线构建失败先区分「依赖未缓存」与「Loom/Gradle 锁异常」：强制终止 Gradle 进程会留下 `ACQUIRED_PREVIOUS_OWNER_MISSING` 锁，下次触发 Loom 重建缓存并重新拉取 mappings/依赖；构建前可先 `gradlew --stop`，跨版本验证优先加 `--no-daemon` 避免复用旧 daemon 的旧 JVM 参数。
+- 本机 `7890` 代理对部分 Java HTTPS 大文件/域名存在偶发 TLS 握手或传输截断（曾导致 Loom 临时工具 jar 损坏、`Remote host terminated handshake`），不宜全局强制代理；稳定组合是仅 `maven.neoforged.net` 走代理，通过 `JAVA_TOOL_OPTIONS` 的 `-Dhttp.nonProxyHosts` 排除 `maven.minecraftforge.net|repo.maven.apache.org|repo1.maven.org|maven.fabricmc.net|plugins.gradle.org|*.mojang.com|*.minecraft.net|*.fabricmc.net|*.forge.net`，其余域名直连。
+- `26.x` 与 `1.21.9-1.21.11` 的 `common/fabric/neoforge` 代码树保持无差异镜像；验证时 26.x 只需补跑代表 profile（1.21.11），其余 profile 结论可复用，避免重复全矩阵构建耗时。
