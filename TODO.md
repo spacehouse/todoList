@@ -2,7 +2,7 @@
 
 本文用于记录当前项目的整体改动状态，按 `进行中`、`待同步`、`计划中`、`已完成`、`已废弃` 五类维护，便于后续排期、分支同步与回归验证。
 
-更新日期：`2026-12-14`
+更新日期：`2026-12-15`
 
 ## 进行中
 
@@ -14,7 +14,7 @@
 > (暂无)
 
 > 2026-12-14：触发器目标标签/变体、任务导入网络包、团队项目任务导入（格式 v2）已完成八分支同步，验证与提交记录见「已完成」区对应条目；
-> 各分支均仅本地提交未推送。离线验证受缓存限制的 profile（1.20.x 的 1.20.1/1.20.3、1.21.9-11 的 1.21.9 NeoForge 编译、26.1.x 的 26.1/26.1.1、26.2/26.3 完整 build 的 NeoForge userdev）按规则 17 未重试或更换镜像源，需在网络可用环境补跑。
+> 各分支均仅本地提交未推送。2026-12-15 已完成全量在线构建补验：1.20.1（`:common:check`）、1.20.x（1.20.1/1.20.3 build）、1.21.9-1.21.11（1.21.9/1.21.10/1.21.11 build）、26.1.x（26.1/26.1.1 build；26.1.2 已通过）、26.2、26.3、26.x（1.21.11 build；源码与 1.21.9-1.21.11 无差异）全部 PASS，此前离线缓存受限项已清零。
 
 ## 计划中
 
@@ -48,13 +48,13 @@
 
 ## 已完成
 
-- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：验证分支 `verify/1.20.1-feat-trigger-tag-and-variant` 已合入 1.20.1 主线（merge `a936f61`，2026-11-29）。目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。**1.20.1 fabric 与 forge 实机 PASS**（selftest 16/16、真实存档升级后存量触发器逐条不变）。2026-12-14 八分支同步完成：1.20.x `b1f16f1`（1.20.4/1.20.6 check 绿，1.20.2/1.20.5/1.20.6 build 绿；1.20.1/1.20.3 离线缓存缺 Forge/intermediary 依赖未配置）、1.21.1 `c6850dc`（check 绿 + build-local-21 build 绿）、1.21.x `f720545`（1.21.1/1.21.4/1.21.6 check 绿，1.21.1/1.21.2/1.21.4/1.21.5/1.21.6 build 绿；顺带修复 v1_21_5/v1_21_6 存储/持久化/HUD 覆盖副本漂移）、1.21.9-11 `98eaaa5`（1.21.9/1.21.11 check 绿；Fabric 1.21.9/1.21.11 与 NeoForge 1.21.11 编译通过，1.21.9 NeoForge 离线缓存缺 earlydisplay/sponge-mixin；1.21.10 共享主源码组未单跑）、26.1.x `cab9c4a`（26.1.2 check + 全平台 build 绿；26.1/26.1.1 离线缓存缺 neoform/neoforge-userdev）、26.2 `d058b84`（check + 双平台编译绿；完整 build 离线缓存缺 neoforge 26.2.0.93 userdev）、26.3 `4c1700d`（check + 双平台编译绿；完整 build 离线缓存缺 neoforge 26.3.0.103 userdev）、26.x `a761b85`（前置漂移修复 `f5e1001`；1.21.11 check 绿）。各分支文档收口提交：1.20.x `54f36ad`、1.21.1 `5c12c16`、1.21.x `402a9dd`（另含 v1_21_2 NeoForge 桥修复 `f228069`）、1.21.9-11 `550458e`、26.1.x `32a4aec`、26.2 `d372eac`、26.3 `be7e78e`、26.x `da02153`。设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
+- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：验证分支 `verify/1.20.1-feat-trigger-tag-and-variant` 已合入 1.20.1 主线（merge `a936f61`，2026-11-29）。目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。**1.20.1 fabric 与 forge 实机 PASS**（selftest 16/16、真实存档升级后存量触发器逐条不变）。2026-12-14 八分支同步完成：1.20.x `b1f16f1`（1.20.4/1.20.6 check 绿，1.20.2/1.20.5/1.20.6 build 绿；2026-12-15 在线补验 1.20.1/1.20.3 build 绿（1.20.1 另 `:common:check` 绿））、1.21.1 `c6850dc`（check 绿 + build-local-21 build 绿）、1.21.x `f720545`（1.21.1/1.21.4/1.21.6 check 绿，1.21.1/1.21.2/1.21.4/1.21.5/1.21.6 build 绿；顺带修复 v1_21_5/v1_21_6 存储/持久化/HUD 覆盖副本漂移）、1.21.9-11 `98eaaa5`（1.21.9/1.21.11 check 绿；2026-12-15 在线补验 1.21.9/1.21.10/1.21.11 build 全绿）、26.1.x `cab9c4a`（26.1.2 check + 全平台 build 绿；2026-12-15 在线补验 26.1/26.1.1 build 绿）、26.2 `d058b84`（check + 双平台编译绿；2026-12-15 在线补验完整 build 绿）、26.3 `4c1700d`（check + 双平台编译绿；2026-12-15 在线补验完整 build 绿）、26.x `a761b85`（前置漂移修复 `f5e1001`；1.21.11 check 绿，2026-12-15 在线补验 1.21.11 build 绿；源码与 1.21.9-1.21.11 无差异）。各分支文档收口提交：1.20.x `54f36ad`、1.21.1 `5c12c16`、1.21.x `402a9dd`（另含 v1_21_2 NeoForge 桥修复 `f228069`）、1.21.9-11 `550458e`、26.1.x `32a4aec`、26.2 `d372eac`、26.3 `be7e78e`、26.x `da02153`。设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
 
 - 【feat】任务导入网络包（客户端 → 服务端）（experimental）：2026-11-29 在 1.20.1 主线完成，**Fabric / Forge 实机 PASS**（selftest 17/17，真实 H2 数据逐字节回基线）。新增 `todolist:import_tasks` / `import_tasks_chunked` / `import_tasks_result` 三通道（长请求复用团队任务分块），服务端复用 `TaskImporter` 从 JSON 文本落库、**不检查命令权限**（沿用 GUI 网络包语义），回执携带成功计数 / 结果码 / 字段错误明细；`executeTaskImport` 的解析、项目归属与落库逻辑抽为 `TaskImportService`，命令与网络包共用（命令路径显式项目新增归属校验，他人个人项目返回 `project_not_allowed`）；客户端 API `ClientImportSupport.requestImport` + 回执监听供 JEI 附属切换投递通道，真实跨端发送待附属切换后补验。2026-12-14 八分支同步完成：1.20.x `9534844`、1.21.1 `3bbb4a0`、1.21.x `4c7480b`（另含 v1_21_2 NeoForge 桥修复 `f228069`，并顺带补齐 v1_21_5/v1_21_6 缺失的 `/todo import` 命令）、1.21.9-11 `4d3a2bd`、26.1.x `b3fc844`、26.2 `ac9dc59`、26.3 `31e2e2f`、26.x `8605aaa`（前置漂移修复 `f5e1001`）；各分支 check/build 验证结果同「触发器目标支持物品标签 + 带 NBT 的物品变体」条目。设计见 `docs/completed/feat-task-import-network-packet.md`
 
 - 【feat】团队项目任务导入（导入格式 v2）（experimental）：2026-11-29 需求评审通过并完成，**Fabric / Forge 实机 PASS**（selftest 18/18，含新增 `team-import`；发布局域网内团队项目命令导入成功，真实 H2 数据恢复后逐字节回基线）。文档顶层新增可选 `scope`（缺省 `personal`，v1 文档零改动兼容，v1 出现 scope 直接拒绝）；团队任务写入团队桶、创建者为导入者、**默认未指派**（与 `/todo task add` 团队行为一致，未指派不参与触发器推进）；权限复用 `ProjectTaskPermission.canAddTask`（项目经理 / 负责人 / OP，成员受 `allowMemberCreate` 约束）；团队导入必须显式指定团队项目；新增回执码 `project_required` / `scope_mismatch`，个人文档导团队项目保留 `project_not_personal`。**导入网络包协议不变**。未覆盖：第二客户端实时广播 / 领取实机（离线已断言广播负载）。2026-12-14 八分支同步完成：1.20.x `ec903da`、1.21.1 `ead37d2`、1.21.x `96d513c`、1.21.9-11 `fea83ad`、26.1.x `c25b691`、26.2 `961b279`、26.3 `34dd5d4`、26.x `c5aa502`；各分支 check/build 验证结果同「触发器目标支持物品标签 + 带 NBT 的物品变体」条目。设计见 `docs/completed/feat-team-task-import.md`
 
-- 【feat】任务批量导入格式（JSON）v1（experimental）：命令 `/todo import <file> [项目]`（项目参数可选，ID/名称精确匹配，团队项目与缺失项目拒绝；仅个人任务、仅导入），离线 38 解析 + 11 命令集成用例，1.20.1 实机四轮冒烟 PASS（数据链路 / `[item:...]` markup 渲染 / 边界文件 / 指定项目）。验证分支 `verify/1.20.1-feat-task-import` 合入主线（merge `a0ff8b2`，2026-11-22），八分支同步全落位——1.20.x `01dd31c`（1.20.4 check 绿 + 1.20.6 构建绿）、1.21.1 `1d60aea`（check 绿）、1.21.x `ddf92c0`（1.21.4 check 绿）、1.21.9-11 `edadb6f`+`9b7a169`（**v1_21_11 覆盖源集 CommandBootstrap 独立副本需单独移植导入命令**，1.21.11 构建绿 + 导入测试组 PASS）、26.1.x `aea19bf` / 26.2 `87207fa` / 26.3 `30d2f42`（JDK25 编译 + 测试绿）、26.x `23ff3bb`（已应用，验证随 26 适配线），设计见 `docs/completed/feat-task-import-format.md`
+- 【feat】任务批量导入格式（JSON）v1（experimental）：命令 `/todo import <file> [项目]`（项目参数可选，ID/名称精确匹配，团队项目与缺失项目拒绝；仅个人任务、仅导入），离线 38 解析 + 11 命令集成用例，1.20.1 实机四轮冒烟 PASS（数据链路 / `[item:...]` markup 渲染 / 边界文件 / 指定项目）。验证分支 `verify/1.20.1-feat-task-import` 合入主线（merge `a0ff8b2`，2026-11-22），八分支同步全落位——1.20.x `01dd31c`（1.20.4 check 绿 + 1.20.6 构建绿）、1.21.1 `1d60aea`（check 绿）、1.21.x `ddf92c0`（1.21.4 check 绿）、1.21.9-11 `edadb6f`+`9b7a169`（**v1_21_11 覆盖源集 CommandBootstrap 独立副本需单独移植导入命令**，1.21.11 构建绿 + 导入测试组 PASS）、26.1.x `aea19bf` / 26.2 `87207fa` / 26.3 `30d2f42`（JDK25 编译 + 测试绿）、26.x `23ff3bb`（已应用，后续已补齐漂移并对齐 1.21.9-1.21.11 构建验证），设计见 `docs/completed/feat-task-import-format.md`
 - 【refactor】移除 H2 TCP 服务端与外部访问账号体系（CurseForge 审查硬约束）：外部排查改走备份副本路线；已随各分支 1.4.2+ 代码发布，CF 对 fabric-1.20.1-1.4.2 的审核不再等待，设计见 `docs/completed/h2-tcp-server-removal.md`
 - 【feat】支持子任务
 - 【fix】修复团队任务中父任务未按直属子任务聚合指派状态参与待领 / 我的视图与领取操作
@@ -87,7 +87,7 @@
 - 【feat】材料反推（**experimental**，后续开发已冻结，合入后只修缺陷、不扩配方能力），见 `docs/completed/feat-material-task-generation.md`
 - 【feat】selftest 服务端自检基建：`/todo selftest` 12 场景两档 + verify-all 无头判定 + 测试面板按钮，手测人工项 21→16；顺带修复 H2 查询缺触发器列、Task 拷贝构造漏拷触发器、NeoForge 缺触发器接收与 Toast 渲染三个存量 bug
 
-- 【refactor】清理 NBT 文件存储残余，收敛为 H2 单链路（2026-11-21 完成全分支同步）：1.20.1 基线 `90e6f39` 合入，其余分支 cherry-pick 同步——1.20.x `d791196`（NbtIoCompat 适配，1.20.4 check 绿 + 1.20.6 构建绿）、1.21.1 `787b33e`（check 绿 + InputType 合并）、1.21.x `6e21e1b`（1.21.4 check 绿）、1.21.9-11 `7389f7a`（1.21.11 构建绿 + v1_21_11 覆盖副本清理）、26.1.x `4c5a2c6`（26 Screen API 合并，Java 25 编译+测试绿）、26.2 `2fe298b`、26.3 `2ba8ea8`（Java 25 编译绿）；26.x `91a3f1a` 已应用（该分支处于 26 适配 WIP、编译基线未通，验证随 26 适配线进行）。实机两层验证 PASS（服务端冒烟 + 真实实例 GUI/selftest 12 场景）。
+- 【refactor】清理 NBT 文件存储残余，收敛为 H2 单链路（2026-11-21 完成全分支同步）：1.20.1 基线 `90e6f39` 合入，其余分支 cherry-pick 同步——1.20.x `d791196`（NbtIoCompat 适配，1.20.4 check 绿 + 1.20.6 构建绿）、1.21.1 `787b33e`（check 绿 + InputType 合并）、1.21.x `6e21e1b`（1.21.4 check 绿）、1.21.9-11 `7389f7a`（1.21.11 构建绿 + v1_21_11 覆盖副本清理）、26.1.x `4c5a2c6`（26 Screen API 合并，Java 25 编译+测试绿）、26.2 `2fe298b`、26.3 `2ba8ea8`（Java 25 编译绿）；26.x `91a3f1a` 已应用（后续已补齐 v1_21_11 覆盖副本漂移并对齐 1.21.9-1.21.11 代码基线）。实机两层验证 PASS（服务端冒烟 + 真实实例 GUI/selftest 12 场景）。
   分支级实机冒烟状态（2026-11-28 更新）：**九分支实例级实机冒烟全闭环**——1.20.1 全量、1.20.x（1.20.4）/1.21.1/1.21.x 三分支 selftest 12/12 PASS（统一实机流程定型 v3：单人 Quick Play + mc-focus 前台 + PostMessage 驱动 + F2 判定，含 allowCommands/pause 禁用/SETFOCUS 门控解锁三项修复）；1.21.9-11 定向抽查 PASS（覆盖副本清理后 GUI/HUD/selftest 全正常）；26.1.x（26.1.2 实例，2026-11-22）/26.2/26.3（2026-11-28 补验）均 selftest 12/12 PASS，26.3 SDL 输入世代 WM_CHAR 首跑直接生效。26.x 各分支自带 `build-local-26x.bat`（自动选 Java 25 并将产物部署进实例，2026-11-28 实测可用）。设计记录见 `docs/completed/nbt-storage-removal.md`。
 
 ## 已废弃
@@ -115,3 +115,9 @@
 
 - **experimental 转正条件**：拿到社区反馈（Issue / 评论 / 实际使用报告）后方可转正——移入对应正式分区并去掉 experimental 标注；长期无反馈的实验性功能到期冻结或移除。
 - 评审模板与示例：`docs/planned/requirement-review-template.md`。
+
+### 构建验证经验（2026-12-15 全量验证）
+
+- 离线构建失败先区分「依赖未缓存」与「Loom/Gradle 锁异常」：强制终止 Gradle 进程会留下 `ACQUIRED_PREVIOUS_OWNER_MISSING` 锁，下次触发 Loom 重建缓存并重新拉取 mappings/依赖；构建前可先 `gradlew --stop`，跨版本验证优先加 `--no-daemon` 避免复用旧 daemon 的旧 JVM 参数。
+- 本机 `7890` 代理对部分 Java HTTPS 大文件/域名存在偶发 TLS 握手或传输截断（曾导致 Loom 临时工具 jar 损坏、`Remote host terminated handshake`），不宜全局强制代理；稳定组合是仅 `maven.neoforged.net` 走代理，通过 `JAVA_TOOL_OPTIONS` 的 `-Dhttp.nonProxyHosts` 排除 `maven.minecraftforge.net|repo.maven.apache.org|repo1.maven.org|maven.fabricmc.net|plugins.gradle.org|*.mojang.com|*.minecraft.net|*.fabricmc.net|*.forge.net`，其余域名直连。
+- `26.x` 与 `1.21.9-1.21.11` 的 `common/fabric/neoforge` 代码树保持无差异镜像；验证时 26.x 只需补跑代表 profile（1.21.11），其余 profile 结论可复用，避免重复全矩阵构建耗时。
