@@ -1,6 +1,8 @@
 # 任务批量导入格式（JSON）v1
 
 > 状态：**experimental**（2026-11-22 立项，在验证分支 `verify/1.20.1-feat-task-import` 实施）
+> v2 扩展（2026-11-29）：顶层可选 `scope: "personal" | "team"`，支持团队项目导入（团队任务默认未指派）；
+> v1 文档保持零改动可用。详见 `docs/completed/feat-team-task-import.md`。
 > 关联：`docs/completed/feat-material-task-generation.md` §0.4（外部承接路线第 2 条）、
 > `docs/completed/feat-trigger-completion.md`（触发器语义底座）、`docs/completed/feat-item-title-markup.md`（标题物品 markup）
 
@@ -87,7 +89,7 @@ JEI/EMI 附属、AI 生成、清单导入都是该格式的生产者，主模组
 | `formatVersion` | 是 | int | 仅支持 `1`；未来破坏性变更升版本号并保持向后读取 |
 | `tasks` | 是 | array | 非空，≤500 条（`MAX_TASKS`）；元素不可为 null |
 | `tasks[].id` | 否 | string | 文档内局部别名，供 `parentId` 引用；重复即报错 |
-| `tasks[].title` | 是 | string | 非空白，≤512 字符（H2 列宽）；支持 `[item:路径]` / `[item:命名空间:路径]` 标题 markup（如 `[item:minecraft:iron_ingot]`，省略命名空间自动补 `minecraft:`；语法不合法时按普通文本原样显示，见 `TitleMarkupParser`） |
+| `tasks[].title` | 是 | string | 非空白，≤512 字符（H2 列宽）；支持 `[item:路径]` / `[item:命名空间:路径]` 标题 markup（如 `[item:minecraft:iron_ingot]`，省略命名空间自动补 `minecraft:`；语法不合法时按普通文本原样显示，见 `TitleMarkupParser`）；2026-11-29 起另支持 `[item:#命名空间:路径]`（标签，图标在成员间轮换）与 `[item:命名空间:路径{nbt}]`（带 NBT 的变体） |
 | `tasks[].description` | 否 | string | ≤16384 字符（H2 列宽），缺省空串 |
 | `tasks[].priority` | 否 | string | `LOW` / `MEDIUM` / `HIGH`（大小写不敏感），缺省 `MEDIUM` |
 | `tasks[].tags` | 否 | string[] | 单个 ≤128 字符（H2 列宽）；导入时去空白、去空串、去重，保持首次出现顺序 |
@@ -95,7 +97,7 @@ JEI/EMI 附属、AI 生成、清单导入都是该格式的生产者，主模组
 | `tasks[].parentId` | 否 | string | 引用同文档别名，**允许前向引用**；未知别名报错；**自引用与环（a→b→a）报错** |
 | `tasks[].trigger` | 否 | object | 见下；`progress` **不可导入**（恒 0，进度只能由游戏内事件推进） |
 | `trigger.type` | 是* | string | 严格匹配 `KILL_ENTITY` / `BREAK_BLOCK` / `CRAFT_ITEM` / `ITEM_COLLECT` / `ADVANCEMENT`（大小写不敏感）；非法值报错，**不静默回退** |
-| `trigger.target` | 是* | string | 目标资源 ID（如 `minecraft:iron_ingot`），≤256 字符（H2 列宽） |
+| `trigger.target` | 是* | string | 触发目标，写法与 `/give` 的物品参数一致，≤2048 字符（H2 列宽）：裸资源 ID（如 `minecraft:iron_ingot`）；**物品标签** `#minecraft:planks`（仅 `ITEM_COLLECT` / `CRAFT_ITEM`）；**带变体的目标**：1.20.1~1.20.4 为 NBT 写法 `minecraft:potion{Potion:"minecraft:healing"}`，1.20.5+ 为 DataComponent 写法 `minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]`（仅 `ITEM_COLLECT` / `CRAFT_ITEM`，按子集匹配）。写法非法或标签 / 变体配了其他类型时报错。**2026-11-29 扩展**：需要主模组支持标签 / 变体目标的版本；旧版本会按裸字符串落库但永不匹配，见 `docs/completed/feat-trigger-target-tag-and-variant.md` |
 | `trigger.targetCount` | 是* | int | ≥1 |
 
 \* 提供 `trigger` 对象时三项必填。
