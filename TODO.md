@@ -2,11 +2,11 @@
 
 本文用于记录当前项目的整体改动状态，按 `进行中`、`待同步`、`计划中`、`已完成`、`已废弃` 五类维护，便于后续排期、分支同步与回归验证。
 
-更新日期：`2026-11-28`
+更新日期：`2026-12-14`
 
 ## 进行中
 
-- 【docs】实机验证自动化分层推进（2026-11-28 现状对齐：L1 verify-all 已实跑；L2 selftest 12 场景两档已落地；L3 实机自动冒烟链路定型 v3——版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道，九分支实例级实机冒烟全闭环；剩余 CI 挂接 / real-server 环境），见 `docs/in-progress/verify-automation-plan.md`
+- 【docs】实机验证自动化分层推进（2026-11-28 现状对齐：L1 verify-all 已实跑；L2 selftest 18 场景两档已落地；L3 实机自动冒烟链路定型 v3——版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道，九分支实例级实机冒烟全闭环；剩余 CI 挂接 / real-server 环境），见 `docs/in-progress/verify-automation-plan.md`
 
 ## 待同步
 
@@ -49,6 +49,9 @@
 
 ## 已完成
 
+- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：本分支已同步（feature 提交 `c6850dc`，2026-12-14）——按本分支 API 适配标签与组件/NBT 变体目标（规范写法与子集匹配）、H2 schema v4、材料反推标签身份、标题标记与 4 个 selftest 场景；:common:check 全量通过，设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
+- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：本分支已同步（feature 提交 `3bbb4a0`，2026-12-14）——新增导入请求/分块/回执三通道与 `TaskImportService`/`ClientImportSupport`，按本分支平台模块补齐 Fabric/Forge/NeoForge 注册与本地服放行；selftest `import-json` 与离线集成用例通过，:common:check 全量通过，设计见 `docs/completed/feat-task-import-network-packet.md`
+- 【feat】团队项目任务导入（导入格式 v2）（experimental）：本分支已同步（feature 提交 `ead37d2`，2026-12-14）——文档顶层 `scope` 声明作用域、团队任务默认未指派、`ProjectTaskPermission` 统一权限，命令与网络包按作用域分别个人同步或团队广播；selftest `team-import` 与离线用例通过，:common:check 全量通过，设计见 `docs/completed/feat-team-task-import.md`
 - 【feat】支持任务批量导入格式（JSON）v1（experimental）：命令 `/todo import <file> [项目]`（项目参数可选，ID/名称精确匹配，团队项目与缺失项目拒绝；仅个人任务、仅导入），离线 38 解析 + 11 命令集成用例，1.20.1 实机四轮冒烟 PASS。
   本分支 cherry-pick 聚合入口并入 TaskPacketsPermission 组后 check 绿（build-local-21）（feature 提交 1d60aea，2026-11-22），设计见 `docs/completed/feat-task-import-format.md`
 - 【refactor】移除 H2 TCP 服务端与外部访问账号体系（CurseForge 审查硬约束）：外部排查改走备份副本路线；已随各分支 1.4.2+ 代码发布，CF 对 fabric-1.20.1-1.4.2 的审核不再等待，设计见 `docs/completed/h2-tcp-server-removal.md`
