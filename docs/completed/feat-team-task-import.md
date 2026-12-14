@@ -3,7 +3,7 @@
 > 状态：🚧 待同步（2026-11-29 立项评审通过并在 1.20.1 主线实施；Fabric / Forge 实机 PASS，待同步其余版本分支）
 > 对应 TODO.md：「待同步」区「团队项目任务导入（导入格式 v2）」
 > 关联：`docs/completed/feat-task-import-format.md`（v1 契约：仅导入 / 仅个人）、
-> `docs/in-progress/feat-task-import-network-packet.md`（导入网络包，协议不随 v2 变化）、
+> `docs/completed/feat-task-import-network-packet.md`（导入网络包，协议不随 v2 变化）、
 > `docs/completed/feat-trigger-completion.md`（团队触发器推进规则）
 > 代码位置：`TaskImporter` / `TaskImportService` / `ProjectTaskPermission` / `TaskTriggerService#canPlayerAdvanceByUuid`
 
