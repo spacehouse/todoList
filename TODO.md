@@ -2,7 +2,7 @@
 
 本文用于记录当前项目的整体改动状态，按 `进行中`、`待同步`、`计划中`、`已完成`、`已废弃` 五类维护，便于后续排期、分支同步与回归验证。
 
-更新日期：`2026-12-14`
+更新日期：`2026-12-15`
 
 ## 进行中
 
@@ -11,6 +11,8 @@
 ## 待同步
 
 > (暂无)
+
+> 2026-12-15：已完成全量在线构建补验（1.20.1 `:common:check`、1.20.x 1.20.1/1.20.3、1.21.9-1.21.11 1.21.9/1.21.10/1.21.11、26.1.x 26.1/26.1.1、26.2、26.3、26.x 1.21.11 全部 build PASS；26.x 与 1.21.9-1.21.11 源码无差异）。本分支验证结论见「已完成」区，经验见文末「构建验证经验」。
 
 > 2026-11-08：本批功能（触发器全链路、材料反推、物品标题、selftest、H2 TCP 整体移除、多版本 HUD/Toast 修复）已全部同步至五条维护分支并实机验证通过；
 > H2 TCP 移除不再等待 CurseForge 对 1.4.2 的审核结果，随 1.4.3 发布直接取代；
@@ -49,9 +51,9 @@
 
 ## 已完成
 
-- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：本分支已同步（feature 提交 `98eaaa5`，2026-12-14）——按本分支 API 适配标签与组件/NBT 变体目标（规范写法与子集匹配）、H2 schema v4、材料反推标签身份、标题标记与 4 个 selftest 场景；1.21.9/1.21.11 common:check 离线通过，设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
-- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：本分支已同步（feature 提交 `4d3a2bd`，2026-12-14）——新增导入请求/分块/回执三通道与 `TaskImportService`/`ClientImportSupport`，按本分支平台模块补齐 Fabric/NeoForge 注册与本地服放行；selftest `import-json` 与离线集成用例通过，1.21.9/1.21.11 common:check 离线通过，设计见 `docs/completed/feat-task-import-network-packet.md`
-- 【feat】团队项目任务导入（导入格式 v2）（experimental）：本分支已同步（feature 提交 `fea83ad`，2026-12-14）——文档顶层 `scope` 声明作用域、团队任务默认未指派、`ProjectTaskPermission` 统一权限，命令与网络包按作用域分别个人同步或团队广播；selftest `team-import` 与离线用例通过，1.21.9/1.21.11 common:check 离线通过，设计见 `docs/completed/feat-team-task-import.md`
+- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：本分支已同步（feature 提交 `98eaaa5`，2026-12-14）——按本分支 API 适配标签与组件/NBT 变体目标（规范写法与子集匹配）、H2 schema v4、材料反推标签身份、标题标记与 4 个 selftest 场景；1.21.9/1.21.11 common:check 通过；2026-12-15 在线补验 1.21.9/1.21.10/1.21.11 build 全绿，设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
+- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：本分支已同步（feature 提交 `4d3a2bd`，2026-12-14）——新增导入请求/分块/回执三通道与 `TaskImportService`/`ClientImportSupport`，按本分支平台模块补齐 Fabric/NeoForge 注册与本地服放行；selftest `import-json` 与离线集成用例通过，1.21.9/1.21.11 common:check 通过；2026-12-15 在线补验 1.21.9/1.21.10/1.21.11 build 全绿，设计见 `docs/completed/feat-task-import-network-packet.md`
+- 【feat】团队项目任务导入（导入格式 v2）（experimental）：本分支已同步（feature 提交 `fea83ad`，2026-12-14）——文档顶层 `scope` 声明作用域、团队任务默认未指派、`ProjectTaskPermission` 统一权限，命令与网络包按作用域分别个人同步或团队广播；selftest `team-import` 与离线用例通过，1.21.9/1.21.11 common:check 通过；2026-12-15 在线补验 1.21.9/1.21.10/1.21.11 build 全绿，设计见 `docs/completed/feat-team-task-import.md`
 - 【feat】支持任务批量导入格式（JSON）v1（experimental）：命令 `/todo import <file> [项目]`（项目参数可选，ID/名称精确匹配，团队项目与缺失项目拒绝；仅个人任务、仅导入），离线 38 解析 + 11 命令集成用例，1.20.1 实机四轮冒烟 PASS。
   本分支 cherry-pick 后 v1_21_11 覆盖源集的 CommandBootstrap 独立副本需单独移植导入命令五成员（fix 9b7a169），1.21.11 构建绿 + 导入集成测试组 PASS（build-local-121x）（feature 提交 edadb6f，2026-11-22），设计见 `docs/completed/feat-task-import-format.md`
 - 【refactor】移除 H2 TCP 服务端与外部访问账号体系（CurseForge 审查硬约束）：外部排查改走备份副本路线；已随各分支 1.4.2+ 代码发布，CF 对 fabric-1.20.1-1.4.2 的审核不再等待，设计见 `docs/completed/h2-tcp-server-removal.md`
@@ -113,3 +115,9 @@
 
 - **experimental 转正条件**：拿到社区反馈（Issue / 评论 / 实际使用报告）后方可转正——移入对应正式分区并去掉 experimental 标注；长期无反馈的实验性功能到期冻结或移除。
 - 评审模板与示例：`docs/planned/requirement-review-template.md`。
+
+### 构建验证经验（2026-12-15 全量验证）
+
+- 离线构建失败先区分「依赖未缓存」与「Loom/Gradle 锁异常」：强制终止 Gradle 进程会留下 `ACQUIRED_PREVIOUS_OWNER_MISSING` 锁，下次触发 Loom 重建缓存并重新拉取 mappings/依赖；构建前可先 `gradlew --stop`，跨版本验证优先加 `--no-daemon` 避免复用旧 daemon 的旧 JVM 参数。
+- 本机 `7890` 代理对部分 Java HTTPS 大文件/域名存在偶发 TLS 握手或传输截断（曾导致 Loom 临时工具 jar 损坏、`Remote host terminated handshake`），不宜全局强制代理；稳定组合是仅 `maven.neoforged.net` 走代理，通过 `JAVA_TOOL_OPTIONS` 的 `-Dhttp.nonProxyHosts` 排除 `maven.minecraftforge.net|repo.maven.apache.org|repo1.maven.org|maven.fabricmc.net|plugins.gradle.org|*.mojang.com|*.minecraft.net|*.fabricmc.net|*.forge.net`，其余域名直连。
+- `26.x` 与 `1.21.9-1.21.11` 的 `common/fabric/neoforge` 代码树保持无差异镜像；验证时 26.x 只需补跑代表 profile（1.21.11），其余 profile 结论可复用，避免重复全矩阵构建耗时。
