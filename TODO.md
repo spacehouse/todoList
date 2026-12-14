@@ -2,22 +2,19 @@
 
 本文用于记录当前项目的整体改动状态，按 `进行中`、`待同步`、`计划中`、`已完成`、`已废弃` 五类维护，便于后续排期、分支同步与回归验证。
 
-更新日期：`2026-11-29`
+更新日期：`2026-12-14`
 
 ## 进行中
 
-- 【docs】实机验证自动化分层推进（2026-11-28 现状对齐：L1 verify-all 已实跑；L2 selftest 16 场景两档已落地；L3 实机自动冒烟链路定型 v3——版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道，九分支实例级实机冒烟全闭环；剩余 CI 挂接 / real-server 环境），见 `docs/in-progress/verify-automation-plan.md`
+- 【docs】实机验证自动化分层推进（2026-11-28 现状对齐：L1 verify-all 已实跑；L2 selftest 18 场景两档已落地；L3 实机自动冒烟链路定型 v3——版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道，九分支实例级实机冒烟全闭环；剩余 CI 挂接 / real-server 环境），见 `docs/in-progress/verify-automation-plan.md`
 - 【feat】JEI/EMI 附属模组 jei-for-todolist（2026-11-28 立项，MVP 目标 1.20.1-fabric）：JEI 配方界面「生成 todo 任务」按钮，单条配方一键产出任务导入 JSON，C 双通道落库（MVP 先落文件通道），独立项目 `dev/jei-for-todolist`，见 `docs/in-progress/feat-jei-addon.md`。**2026-11-28 MVP 实机闭环 PASS**（v3 链路：按钮/JSON/导入落库/HUD 任务树全通过，缺陷 D1 title 双包裹、D2 提示路径转义已修）；**同日第二轮四项反馈修复实机复验 PASS**（tooltip 中文化、聊天刷屏改系统 Toast、固定单文件+剪贴板命令、tag 材料加说明；附带修 D4 按钮双回调去抖）；**第三轮直通导入通道 PASS**（单人/LAN 自动直发导入命令，一键落库，剪贴板仅作专用服/无主模组兜底）；**第四轮交互终态 PASS**（触发时机改仅响应松开、去重提示、数量交互定稿为「悬停提示框展示 + 滚轮 ±1 + 点击生成」——附带 mixin 原版 MouseHandler 实现滚轮监听，loom 1.17 需显式启用 legacy mixin AP）
 
 ## 待同步
 
-- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：验证分支 `verify/1.20.1-feat-trigger-tag-and-variant` 已合入 1.20.1 主线（merge `a936f61`，2026-11-29）。目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。**1.20.1 fabric 与 forge 实机 PASS**（selftest 16/16、真实存档升级后存量触发器逐条不变）；**待同步至 1.20.x / 1.21.1 / 1.21.x / 1.21.9-11 / 26.1.x / 26.2 / 26.3 / 26.x**——注意 1.20.5+ 与 1.21+ 的物品变体是 DataComponent 而非 NBT，目标后缀语法与 `Ingredient` 取标签方式需按各版本另行适配。设计见 `docs/in-progress/feat-trigger-target-tag-and-variant.md`
-- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：2026-11-29 在 1.20.1 主线完成，**Fabric / Forge 实机 PASS**（selftest 17/17，真实 H2 数据逐字节回基线）。新增 `todolist:import_tasks` / `import_tasks_chunked` / `import_tasks_result` 三通道（长请求复用团队任务分块），服务端复用 `TaskImporter` 从 JSON 文本落库、**不检查命令权限**（沿用 GUI 网络包语义），回执携带成功计数 / 结果码 / 字段错误明细；`executeTaskImport` 的解析、项目归属与落库逻辑抽为 `TaskImportService`，命令与网络包共用（命令路径显式项目新增归属校验，他人个人项目返回 `project_not_allowed`）；客户端 API `ClientImportSupport.requestImport` + 回执监听供 JEI 附属切换投递通道，真实跨端发送待附属切换后补验。**待同步至 1.20.x / 1.21.1 / 1.21.x / 1.21.9-11 / 26.1.x / 26.2 / 26.3 / 26.x**。设计见 `docs/in-progress/feat-task-import-network-packet.md`
-- 【feat】团队项目任务导入（导入格式 v2）（experimental）：2026-11-29 需求评审通过并完成，**Fabric / Forge 实机 PASS**（selftest 18/18，含新增 `team-import`；发布局域网内团队项目命令导入成功，真实 H2 数据恢复后逐字节回基线）。文档顶层新增可选 `scope`（缺省 `personal`，v1 文档零改动兼容，v1 出现 scope 直接拒绝）；团队任务写入团队桶、创建者为导入者、**默认未指派**（与 `/todo task add` 团队行为一致，未指派不参与触发器推进）；权限复用 `ProjectTaskPermission.canAddTask`（项目经理 / 负责人 / OP，成员受 `allowMemberCreate` 约束）；团队导入必须显式指定团队项目；新增回执码 `project_required` / `scope_mismatch`，个人文档导团队项目保留 `project_not_personal`。**导入网络包协议不变**。未覆盖：第二客户端实时广播 / 领取实机（离线已断言广播负载）。**待同步至 1.20.x / 1.21.1 / 1.21.x / 1.21.9-11 / 26.1.x / 26.2 / 26.3 / 26.x**。设计见 `docs/in-progress/feat-team-task-import.md`
+> (暂无)
 
-> 2026-11-08：本批功能（触发器全链路、材料反推、物品标题、selftest、H2 TCP 整体移除、多版本 HUD/Toast 修复）已全部同步至五条维护分支并实机验证通过；
-> H2 TCP 移除不再等待 CurseForge 对 1.4.2 的审核结果，随 1.4.3 发布直接取代；
-> 1.4.3 发布准备完成：版本号、中英文变更日志与 README / FEATURES / ROADMAP 已同步更新。
+> 2026-12-14：触发器目标标签/变体、任务导入网络包、团队项目任务导入（格式 v2）已完成八分支同步，验证与提交记录见「已完成」区对应条目；
+> 各分支均仅本地提交未推送。离线验证受缓存限制的 profile（1.20.x 的 1.20.1/1.20.3、1.21.9-11 的 1.21.9 NeoForge 编译、26.1.x 的 26.1/26.1.1、26.2/26.3 完整 build 的 NeoForge userdev）按规则 17 未重试或更换镜像源，需在网络可用环境补跑。
 
 ## 计划中
 
@@ -50,6 +47,12 @@
 - 【docs】RPG 化任务系统总体架构梳理（需先通过需求评审再评估是否启动；已明确暂不做：对话树、多结局、World State、NPC AI Quest、世界导航与路径点）
 
 ## 已完成
+
+- 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：验证分支 `verify/1.20.1-feat-trigger-tag-and-variant` 已合入 1.20.1 主线（merge `a936f61`，2026-11-29）。目标沿用 `/give` 语法（`#minecraft:planks` / `minecraft:potion{Potion:"minecraft:healing"}`），仅覆盖收集与合成两类；NBT 按子集匹配；tag 图标在成员间轮换、标题自动生成「任意xxx」；材料反推的 tag 输入按标签记账；H2 schema v3→v4（`trigger_target` 扩到 2048）。**1.20.1 fabric 与 forge 实机 PASS**（selftest 16/16、真实存档升级后存量触发器逐条不变）。2026-12-14 八分支同步完成：1.20.x `b1f16f1`（1.20.4/1.20.6 check 绿，1.20.2/1.20.5/1.20.6 build 绿；1.20.1/1.20.3 离线缓存缺 Forge/intermediary 依赖未配置）、1.21.1 `c6850dc`（check 绿 + build-local-21 build 绿）、1.21.x `f720545`（1.21.1/1.21.4/1.21.6 check 绿，1.21.1/1.21.2/1.21.4/1.21.5/1.21.6 build 绿；顺带修复 v1_21_5/v1_21_6 存储/持久化/HUD 覆盖副本漂移）、1.21.9-11 `98eaaa5`（1.21.9/1.21.11 check 绿；Fabric 1.21.9/1.21.11 与 NeoForge 1.21.11 编译通过，1.21.9 NeoForge 离线缓存缺 earlydisplay/sponge-mixin；1.21.10 共享主源码组未单跑）、26.1.x `cab9c4a`（26.1.2 check + 全平台 build 绿；26.1/26.1.1 离线缓存缺 neoform/neoforge-userdev）、26.2 `d058b84`（check + 双平台编译绿；完整 build 离线缓存缺 neoforge 26.2.0.93 userdev）、26.3 `4c1700d`（check + 双平台编译绿；完整 build 离线缓存缺 neoforge 26.3.0.103 userdev）、26.x `a761b85`（前置漂移修复 `f5e1001`；1.21.11 check 绿）。各分支文档收口提交：1.20.x `54f36ad`、1.21.1 `5c12c16`、1.21.x `402a9dd`（另含 v1_21_2 NeoForge 桥修复 `f228069`）、1.21.9-11 `550458e`、26.1.x `32a4aec`、26.2 `d372eac`、26.3 `be7e78e`、26.x `da02153`。设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
+
+- 【feat】任务导入网络包（客户端 → 服务端）（experimental）：2026-11-29 在 1.20.1 主线完成，**Fabric / Forge 实机 PASS**（selftest 17/17，真实 H2 数据逐字节回基线）。新增 `todolist:import_tasks` / `import_tasks_chunked` / `import_tasks_result` 三通道（长请求复用团队任务分块），服务端复用 `TaskImporter` 从 JSON 文本落库、**不检查命令权限**（沿用 GUI 网络包语义），回执携带成功计数 / 结果码 / 字段错误明细；`executeTaskImport` 的解析、项目归属与落库逻辑抽为 `TaskImportService`，命令与网络包共用（命令路径显式项目新增归属校验，他人个人项目返回 `project_not_allowed`）；客户端 API `ClientImportSupport.requestImport` + 回执监听供 JEI 附属切换投递通道，真实跨端发送待附属切换后补验。2026-12-14 八分支同步完成：1.20.x `9534844`、1.21.1 `3bbb4a0`、1.21.x `4c7480b`（另含 v1_21_2 NeoForge 桥修复 `f228069`，并顺带补齐 v1_21_5/v1_21_6 缺失的 `/todo import` 命令）、1.21.9-11 `4d3a2bd`、26.1.x `b3fc844`、26.2 `ac9dc59`、26.3 `31e2e2f`、26.x `8605aaa`（前置漂移修复 `f5e1001`）；各分支 check/build 验证结果同「触发器目标支持物品标签 + 带 NBT 的物品变体」条目。设计见 `docs/completed/feat-task-import-network-packet.md`
+
+- 【feat】团队项目任务导入（导入格式 v2）（experimental）：2026-11-29 需求评审通过并完成，**Fabric / Forge 实机 PASS**（selftest 18/18，含新增 `team-import`；发布局域网内团队项目命令导入成功，真实 H2 数据恢复后逐字节回基线）。文档顶层新增可选 `scope`（缺省 `personal`，v1 文档零改动兼容，v1 出现 scope 直接拒绝）；团队任务写入团队桶、创建者为导入者、**默认未指派**（与 `/todo task add` 团队行为一致，未指派不参与触发器推进）；权限复用 `ProjectTaskPermission.canAddTask`（项目经理 / 负责人 / OP，成员受 `allowMemberCreate` 约束）；团队导入必须显式指定团队项目；新增回执码 `project_required` / `scope_mismatch`，个人文档导团队项目保留 `project_not_personal`。**导入网络包协议不变**。未覆盖：第二客户端实时广播 / 领取实机（离线已断言广播负载）。2026-12-14 八分支同步完成：1.20.x `ec903da`、1.21.1 `ead37d2`、1.21.x `96d513c`、1.21.9-11 `fea83ad`、26.1.x `c25b691`、26.2 `961b279`、26.3 `34dd5d4`、26.x `c5aa502`；各分支 check/build 验证结果同「触发器目标支持物品标签 + 带 NBT 的物品变体」条目。设计见 `docs/completed/feat-team-task-import.md`
 
 - 【feat】任务批量导入格式（JSON）v1（experimental）：命令 `/todo import <file> [项目]`（项目参数可选，ID/名称精确匹配，团队项目与缺失项目拒绝；仅个人任务、仅导入），离线 38 解析 + 11 命令集成用例，1.20.1 实机四轮冒烟 PASS（数据链路 / `[item:...]` markup 渲染 / 边界文件 / 指定项目）。验证分支 `verify/1.20.1-feat-task-import` 合入主线（merge `a0ff8b2`，2026-11-22），八分支同步全落位——1.20.x `01dd31c`（1.20.4 check 绿 + 1.20.6 构建绿）、1.21.1 `1d60aea`（check 绿）、1.21.x `ddf92c0`（1.21.4 check 绿）、1.21.9-11 `edadb6f`+`9b7a169`（**v1_21_11 覆盖源集 CommandBootstrap 独立副本需单独移植导入命令**，1.21.11 构建绿 + 导入测试组 PASS）、26.1.x `aea19bf` / 26.2 `87207fa` / 26.3 `30d2f42`（JDK25 编译 + 测试绿）、26.x `23ff3bb`（已应用，验证随 26 适配线），设计见 `docs/completed/feat-task-import-format.md`
 - 【refactor】移除 H2 TCP 服务端与外部访问账号体系（CurseForge 审查硬约束）：外部排查改走备份副本路线；已随各分支 1.4.2+ 代码发布，CF 对 fabric-1.20.1-1.4.2 的审核不再等待，设计见 `docs/completed/h2-tcp-server-removal.md`

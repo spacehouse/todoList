@@ -1,7 +1,7 @@
 # docs 目录索引
 
 > `docs/` 按状态分类存放，目录口径与根目录 `TODO.md` 的分区（进行中 / 待同步 / 计划中 / 已完成 / 已废弃）对应，每份文档标注其对应的 TODO 条目。
-> 文档正文内的「状态：」行以文档自身为准；本索引记录整理时点（2026-11-29）的核对结论，含状态行滞后项。
+> 文档正文内的「状态：」行以文档自身为准；本索引记录整理时点（2026-12-14）的核对结论，含状态行滞后项。
 > 各版本分支 docs 目录基本同构，个别分支独有文档已用「（仅 xx 分支）」标注。
 
 ## 目录结构
@@ -24,6 +24,9 @@ docs/
 | 文档 | 内容 | 对应 TODO 条目 | 核对备注 |
 | --- | --- | --- | --- |
 | `feat-task-import-format.md` | 任务批量导入格式 JSON v1（experimental），`/todo import` 统一入口 | 任务批量导入格式（JSON）v1 | 状态与 TODO 一致；experimental 转正条件见文档 §6（2027-05 前无外部使用信号则重新评估）；配套示例在 `examples/task-import-example.json` |
+| `feat-trigger-target-tag-and-variant.md` | 触发器目标支持物品标签与带 NBT/组件变体（experimental） | 触发器目标支持物品标签 + 带 NBT 的物品变体 | 2026-12-14 完成八分支同步；1.20.5+ 变体写法按 DataComponent 原生语法适配 |
+| `feat-task-import-network-packet.md` | 任务导入网络包（客户端 → 服务端，experimental） | 任务导入网络包（客户端 → 服务端） | 2026-12-14 完成八分支同步 |
+| `feat-team-task-import.md` | 团队项目任务导入（导入格式 v2，experimental） | 团队项目任务导入（导入格式 v2） | 2026-12-14 完成八分支同步 |
 | `feat-trigger-completion.md` | 游戏内事件触发式完成任务（5 类触发器，Phase A~Y1 全部完成） | 游戏内事件触发式完成任务；幽灵任务源头级联完成（Phase Y1） | 文档头部状态行仍写「验证分支开发中」（2026-09-13），功能已随 1.4.3 发布，状态行滞后 |
 | `feat-item-title-markup.md` | 任务标题内联 `[item:...]` 渲染物品图标与名称 | 支持任务名称中包含游戏内物品 | 状态行同样滞后（2026-09-11 写「验证分支开发中」） |
 | `feat-material-task-generation.md` | 材料反推生成收集任务树（experimental，后续开发已冻结） | 材料反推 | 状态行「🧊 已冻结后续开发」与 TODO 一致；后续路线（JEI 附属 / 导入格式 / AI 生成）结论在 §0.4 |
@@ -40,9 +43,6 @@ docs/
 对应 TODO「进行中」区：
 
 - `feat-jei-addon.md`：JEI/EMI 附属模组 jei-for-todolist（独立项目 `dev/jei-for-todolist`），2026-11-28 立项，MVP 目标 1.20.1-fabric；需求准入三问、方案决策与逐轮实机记录见文档。
-- `feat-trigger-target-tag-and-variant.md`：触发器目标支持物品标签与带 NBT 的物品变体（2026-11-29 立项，experimental）；目标沿用 `/give` 语法、NBT 子集匹配、tag 图标轮换与「任意xxx」标题、H2 schema v4。已在验证分支完成并合入 1.20.1 主线（merge `a936f61`），待同步其余分支。
-- `feat-task-import-network-packet.md`：任务导入网络包（客户端 → 服务端，2026-11-29 立项并完成，experimental）；新增导入请求 / 分块 / 回执三通道，服务端复用 `TaskImporter` 从 JSON 文本落库且不检查命令权限；命令与网络包共用 `TaskImportService`，客户端 API `ClientImportSupport` 供 JEI 附属切换投递通道。1.20.1 Fabric / Forge 实机 PASS（selftest 17/17），待同步其余分支。
-- `feat-team-task-import.md`：团队项目任务导入（导入格式 v2，2026-11-29 立项评审通过并完成，experimental）；文档顶层 `scope` 声明作用域，团队任务默认未指派、按团队创建权限校验；命令与网络包共用 `TaskImportService`，发布局域网团队导入实测通过。1.20.1 Fabric / Forge selftest 18/18，待同步其余分支。
 - `verify-automation-plan.md`：L1 verify-all 已实跑（2026-10-26）；L2 已以 selftest 18 场景两档落地（2026-11-29 由 12 扩展至 16，同日随导入网络包 / 团队导入增至 18，原 GameTest 路线未走）；L3 实机自动冒烟链路定型 v3（2026-11-22，版本 json 直启 + mc-focus + PostMessage 驱动 + F2 判定 + 数据双通道），2026-11-28 补验 26.2 / 26.3 后九分支实例级实机冒烟全闭环。剩余 CI 挂接 / real-server 环境见文档 §5。
 
 ## planned/（计划中）

@@ -1,9 +1,9 @@
 # 设计方案：团队项目任务导入（导入格式 v2）
 
-> 状态：🚧 待同步（2026-11-29 立项评审通过并在 1.20.1 主线实施；Fabric / Forge 实机 PASS，待同步其余版本分支）
-> 对应 TODO.md：「待同步」区「团队项目任务导入（导入格式 v2）」
+> 状态：✅ 已完成（2026-11-29 立项评审通过并在 1.20.1 主线实施；Fabric / Forge 实机 PASS，2026-12-14 完成其余八分支同步）
+> 对应 TODO.md：「已完成」区「团队项目任务导入（导入格式 v2）」
 > 关联：`docs/completed/feat-task-import-format.md`（v1 契约：仅导入 / 仅个人）、
-> `docs/in-progress/feat-task-import-network-packet.md`（导入网络包，协议不随 v2 变化）、
+> `docs/completed/feat-task-import-network-packet.md`（导入网络包，协议不随 v2 变化）、
 > `docs/completed/feat-trigger-completion.md`（团队触发器推进规则）
 > 代码位置：`TaskImporter` / `TaskImportService` / `ProjectTaskPermission` / `TaskTriggerService#canPlayerAdvanceByUuid`
 
@@ -65,7 +65,7 @@
 
 ### 4. 状态流转
 
-- 当前状态：experimental（1.20.1 主线已实现并实机 PASS，待同步其余分支）
+- 当前状态：experimental（1.20.1 主线已实现并实机 PASS，2026-12-14 完成其余八分支同步）
 - 评审通过与实施：2026-11-29 用户确认按推荐方案通过；同日完成实现、离线全量与两端实机
 - experimental 转正条件：拿到真实团队使用反馈（附属 / 服务器管理员实际使用）后转正；
   长期无反馈的到期处理在转正评审时再定
