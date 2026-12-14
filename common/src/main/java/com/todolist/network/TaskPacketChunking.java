@@ -20,7 +20,7 @@ public final class TaskPacketChunking {
     public static final int MAX_CHUNK_BYTES = 28000;
 
     /** 单个会话的最大分片数，防止恶意构造的超大 totalChunks。 */
-    private static final int MAX_TOTAL_CHUNKS = 256;
+    public static final int MAX_TOTAL_CHUNKS = 256;
 
     private TaskPacketChunking() {
     }
