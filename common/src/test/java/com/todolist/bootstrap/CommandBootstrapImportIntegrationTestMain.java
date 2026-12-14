@@ -48,6 +48,9 @@ public final class CommandBootstrapImportIntegrationTestMain {
             runCase("shouldRejectImportWhenProjectMissing", CommandBootstrapImportIntegrationTestMain::shouldRejectImportWhenProjectMissing);
             runCase("shouldRejectImportWhenProjectIsTeam", CommandBootstrapImportIntegrationTestMain::shouldRejectImportWhenProjectIsTeam);
             runCase("shouldRejectImportIntoOtherPlayersPersonalProject", CommandBootstrapImportIntegrationTestMain::shouldRejectImportIntoOtherPlayersPersonalProject);
+            runCase("shouldImportTeamTasksIntoSpecifiedTeamProject", CommandBootstrapImportIntegrationTestMain::shouldImportTeamTasksIntoSpecifiedTeamProject);
+            runCase("shouldRejectTeamScopeWithoutProject", CommandBootstrapImportIntegrationTestMain::shouldRejectTeamScopeWithoutProject);
+            runCase("shouldRejectTeamScopeWithPersonalProject", CommandBootstrapImportIntegrationTestMain::shouldRejectTeamScopeWithPersonalProject);
         } finally {
             com.todolist.storage.H2StorageBootstrap.resetAllForTests();
             com.todolist.network.TaskPackets.setServerPacketSender(null);
@@ -392,6 +395,110 @@ public final class CommandBootstrapImportIntegrationTestMain {
             GuiTestSupport.assertNull(
                     findByTitle(CommandBootstrapIntegrationTestMain.loadPersonalTasks(player), "不应落库的他人项目任务"),
                     "越权项目导入不得落库");
+        } finally {
+            Files.deleteIfExists(importFile);
+        }
+    }
+
+    /**
+     * 校验 v2 团队文档可导入指定团队项目：写入团队桶、作用域 TEAM、默认未指派。
+     */
+    private static void shouldImportTeamTasksIntoSpecifiedTeamProject() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000086", "import-team-owner", false);
+        TestMinecraftServer server = CommandBootstrapIntegrationTestMain.createServer(player);
+        CommandDispatcher<CommandSourceStack> dispatcher = CommandBootstrapIntegrationTestMain.createDispatcher();
+        com.todolist.project.Project project = CommandBootstrapIntegrationTestMain.addTeamProject(
+                player, "import-team-target", "命令团队导入项目");
+        Path importFile = importsDir().resolve("team-import.json");
+        writeImportFile(importFile, """
+                {
+                  "formatVersion": 2,
+                  "scope": "team",
+                  "tasks": [
+                    { "id": "parent", "title": "命令团队父任务" },
+                    { "title": "命令团队子任务", "parentId": "parent" }
+                  ]
+                }
+                """);
+        try {
+            CapturingCommandSourceStack source = CommandBootstrapIntegrationTestMain.createSource(0, player, server);
+            int result = dispatcher.execute("todo import team-import.json 命令团队导入项目", source);
+
+            GuiTestSupport.assertEquals(1, result, "团队导入应成功");
+            CommandBootstrapIntegrationTestMain.assertContainsMessageKey(
+                    source.getSuccessMessages(), "command.todolist.import.success", "团队导入未输出成功反馈");
+            List<Task> teamTasks = TodoListCommon.getTaskStorage().loadTeamTasks();
+            GuiTestSupport.assertEquals(2, teamTasks.size(), "团队桶应写入 2 条任务");
+            Task parent = findByTitle(teamTasks, "命令团队父任务");
+            Task child = findByTitle(teamTasks, "命令团队子任务");
+            GuiTestSupport.assertNotNull(parent, "团队导入父任务未落库");
+            GuiTestSupport.assertNotNull(child, "团队导入子任务未落库");
+            GuiTestSupport.assertEquals(Task.Scope.TEAM, parent.getScope(), "任务作用域应为 TEAM");
+            GuiTestSupport.assertEquals(project.getId(), parent.getProjectId(), "任务应落到指定团队项目");
+            GuiTestSupport.assertTrue(parent.getAssigneeUuid() == null || parent.getAssigneeUuid().isEmpty(),
+                    "导入的团队任务不应自动指派");
+            GuiTestSupport.assertEquals(parent.getId(), child.getParentTaskId(), "团队子任务应挂接父任务");
+            GuiTestSupport.assertEquals(0, CommandBootstrapIntegrationTestMain.loadPersonalTasks(player).size(),
+                    "团队导入不应写入个人桶");
+        } finally {
+            Files.deleteIfExists(importFile);
+        }
+    }
+
+    /**
+     * 校验团队文档未指定项目时被拒绝且不落库。
+     */
+    private static void shouldRejectTeamScopeWithoutProject() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000087", "import-team-no-project", false);
+        TestMinecraftServer server = CommandBootstrapIntegrationTestMain.createServer(player);
+        CommandDispatcher<CommandSourceStack> dispatcher = CommandBootstrapIntegrationTestMain.createDispatcher();
+        Path importFile = importsDir().resolve("team-no-project.json");
+        writeImportFile(importFile, """
+                { "formatVersion": 2, "scope": "team", "tasks": [ { "title": "不应落库的团队任务" } ] }
+                """);
+        try {
+            CapturingCommandSourceStack source = CommandBootstrapIntegrationTestMain.createSource(0, player, server);
+            int result = dispatcher.execute("todo import team-no-project.json", source);
+
+            GuiTestSupport.assertEquals(0, result, "未指定团队项目应失败");
+            CommandBootstrapIntegrationTestMain.assertContainsMessageKey(
+                    source.getFailureMessages(), "command.todolist.import.project_required",
+                    "未输出 project_required 反馈");
+            GuiTestSupport.assertEquals(0, TodoListCommon.getTaskStorage().loadTeamTasks().size(),
+                    "失败时团队桶不得变化");
+        } finally {
+            Files.deleteIfExists(importFile);
+        }
+    }
+
+    /**
+     * 校验团队文档指定个人项目时被拒绝（scope_mismatch）。
+     */
+    private static void shouldRejectTeamScopeWithPersonalProject() throws Exception {
+        CommandBootstrapIntegrationTestMain.resetState(ModConfig.CommandAccessMode.FULL);
+        TestServerPlayer player = CommandBootstrapIntegrationTestMain.createPlayer(
+                "00000000-0000-0000-0000-000000000088", "import-team-personal-target", false);
+        TestMinecraftServer server = CommandBootstrapIntegrationTestMain.createServer(player);
+        CommandDispatcher<CommandSourceStack> dispatcher = CommandBootstrapIntegrationTestMain.createDispatcher();
+        addPersonalProject(player, "import-personal-target", "个人目标项目");
+        Path importFile = importsDir().resolve("team-personal-target.json");
+        writeImportFile(importFile, """
+                { "formatVersion": 2, "scope": "team", "tasks": [ { "title": "不应落库的作用域不一致任务" } ] }
+                """);
+        try {
+            CapturingCommandSourceStack source = CommandBootstrapIntegrationTestMain.createSource(0, player, server);
+            int result = dispatcher.execute("todo import team-personal-target.json 个人目标项目", source);
+
+            GuiTestSupport.assertEquals(0, result, "作用域不一致应失败");
+            CommandBootstrapIntegrationTestMain.assertContainsMessageKey(
+                    source.getFailureMessages(), "command.todolist.import.scope_mismatch",
+                    "未输出 scope_mismatch 反馈");
+            GuiTestSupport.assertEquals(0, CommandBootstrapIntegrationTestMain.loadPersonalTasks(player).size(),
+                    "失败时个人桶不得变化");
         } finally {
             Files.deleteIfExists(importFile);
         }
