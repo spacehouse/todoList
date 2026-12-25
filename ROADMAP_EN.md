@@ -17,6 +17,11 @@ This roadmap now focuses on work that is still planned after the `1.4.3` release
 - Complete H2 TCP removal (external inspection via backup copies) and trigger-data reliability fixes
 - H2 engine repackaged as Jar-in-Jar; HUD defaults adjusted (12 pending entries, current-project source)
 
+## 26.4 – 26.4.1 Support
+
+- Ported the 1.4.3 feature set to Minecraft 26.4 / 26.4.1 on Fabric and NeoForge (Java 25)
+- Migrated command arguments/suggestions to the 26.4 serializable argument system and GUI/HUD rendering to the single-argument extraction API
+
 ## Phase 4: Gamification
 
 - Task book item: represent the todo list as an in-game item; hold/right-click to open GUI; enable sharing and delivery flows

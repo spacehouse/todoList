@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### 新增功能
+
+- **新增 Minecraft 26.4 / 26.4.1 支持**（需要 Java 25）：覆盖 Fabric 与 NeoForge 双端，功能集与 1.4.3 一致；26.4 系列当前仅发布 beta 版 NeoForge（26.4.0.34-beta / 26.4.1.5-beta）与 ModMenu 预发布版（22.0.0-rc.3）。
+- **26.4 GUI / HUD 接口适配**：渲染提取接口改为单参数 `GuiGraphicsExtractor`（鼠标坐标与帧插值改从上下文读取），组件可见性改用 `setVisible` / `isVisible`，NeoForge HUD 层注册迁移为 `RegisterHudLayersEvent` / `HudLayer`。
+
 ### 优化与修复
 
 - **存储链路收敛为 H2 单后端**：移除 NBT 文件存储的全部残余代码（任务/项目/玩家状态存储类中的 NBT 文件读写死分支、`StorageBackendFactory`、配置注释与命令拦截分支），维护者只需读懂一条存储链路；`storageBackend` 配置只支持 `h2`，旧配置中的 `nbt` 值加载时自动回退；旧版 NBT 数据（`.dat`）首次访问时自动迁移进 H2 的能力保持不变，任务标题物品标记与网络同步所依赖的 Task NBT 序列化格式不受影响。

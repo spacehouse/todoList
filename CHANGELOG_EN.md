@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 Date format: `YYYY-MM-DD`
 
+## [Unreleased]
+
+### Added
+
+- **Minecraft 26.4 / 26.4.1 support** (Java 25 required): Fabric and NeoForge builds with feature parity with 1.4.3; the 26.4 line currently ships beta-only NeoForge builds (26.4.0.34-beta / 26.4.1.5-beta) and a ModMenu pre-release (22.0.0-rc.3).
+- **26.4 GUI / HUD API migration**: render extraction now takes a single `GuiGraphicsExtractor` parameter (mouse coordinates and partial ticks are read from the context), widget visibility uses `setVisible` / `isVisible`, and NeoForge HUD layers register through `RegisterHudLayersEvent` / `HudLayer`.
+
 ## [1.4.3] - 2026-11-14
 
 ### Added

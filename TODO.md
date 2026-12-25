@@ -2,7 +2,7 @@
 
 本文用于记录当前项目的整体改动状态，按 `进行中`、`待同步`、`计划中`、`已完成`、`已废弃` 五类维护，便于后续排期、分支同步与回归验证。
 
-更新日期：`2026-12-15`
+更新日期：`2026-12-25`
 
 ## 进行中
 
@@ -51,6 +51,7 @@
 
 ## 已完成
 
+- 【feat】适配 Minecraft 26.4 / 26.4.1（Fabric + NeoForge，Java 25）：`26.4.x` 分支自 `26.3` 切出，矩阵双 profile（26.4 / 26.4.1）；完成 GUI 提取接口单参数化、`AbstractWidget.visible` 封装、`KeyEvent` repeat 标志、NeoForge HUD 层注册（`RegisterHudLayersEvent` / `HudLayer`）与 Fabric `HudElement` 单参数迁移，以及 Loom 1.17.495 工具链升级；26.4.1 / 26.4 双 profile 离线全量构建均 763 用例 0 失败、H2 jar 守卫与双端产物校验通过；26.4.1 与 26.4 双端（Fabric + NeoForge）实机 selftest 均 18/18 PASS，并验证加任务后 HUD 任务列表正常展示（空任务默认隐藏；NeoForge 右上角需避开原版教程 Toast），详见 `26.4-porting-plan.md`
 - 【feat】触发器目标支持物品标签 + 带 NBT 的物品变体（experimental）：本分支已同步（feature 提交 `4c1700d`，2026-12-14）——按本分支 API 适配标签与组件/NBT 变体目标（规范写法与子集匹配）、H2 schema v4、材料反推标签身份、标题标记与 4 个 selftest 场景；26.3 common:check 与 Fabric/NeoForge 编译通过；2026-12-15 在线补验完整 build 绿，设计见 `docs/completed/feat-trigger-target-tag-and-variant.md`
 - 【feat】任务导入网络包（客户端 → 服务端）（experimental）：本分支已同步（feature 提交 `31e2e2f`，2026-12-14）——新增导入请求/分块/回执三通道与 `TaskImportService`/`ClientImportSupport`，按本分支平台模块补齐 Fabric/NeoForge 注册与本地服放行；selftest `import-json` 与离线集成用例通过，26.3 common:check 与 Fabric/NeoForge 编译通过；2026-12-15 在线补验完整 build 绿，设计见 `docs/completed/feat-task-import-network-packet.md`
 - 【feat】团队项目任务导入（导入格式 v2）（experimental）：本分支已同步（feature 提交 `34dd5d4`，2026-12-14）——文档顶层 `scope` 声明作用域、团队任务默认未指派、`ProjectTaskPermission` 统一权限，命令与网络包按作用域分别个人同步或团队广播；selftest `team-import` 与离线用例通过，26.3 common:check 与 Fabric/NeoForge 编译通过；2026-12-15 在线补验完整 build 绿，设计见 `docs/completed/feat-team-task-import.md`
