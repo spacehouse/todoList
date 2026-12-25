@@ -352,3 +352,17 @@ HUD「收集 箱子×10 0/10 → 收集 诡异木板×80 0/80」+ 聊天一行�
   需同时满足「日志内容相对启动前已变化」且含就绪标记，并等窗口标题进入世界。
 
 **同日决定**：附属暂不发布，发布准备保持未启动（见附属仓库 `TODO.md`）。
+
+## 14. 多分支同步：附属五线移植与构建验证（2026-12-19，构建口径）
+
+主模组 2026-12-14 完成导入类能力八分支同步、2026-12-15 全量在线构建补验 PASS 后，附属 jei-for-todolist 于 2026-12-19 按 JEI 按钮 API 覆盖面完成五条同名分支移植与构建验证（分支均自近线切出，全部仅本地提交未推送）：
+
+- **1.21.1**（Fabric + Forge + NeoForge，JEI 19.76.1.484，Gradle 8.11.1 / loom 1.13.467 / Java 21）：首个移植线，建立移植范式——变体目标改 1.21 数据组件语法 `id[组件ID=SNBT,...]`（主模组 1.21+ `TriggerTarget` 判 `id{nbt}` 非法）、`ResourceLocation.fromNamespaceAndPath`、Toast 改 `SystemToastId`、新增 neoforge 模块（`loom.platform=neoforge` + `neoforge.mods.toml [[mixins]]`）。`:common:check` 自测 7/7 + 三加载器 build 全绿。
+- **1.21.9-1.21.11**（仅 1.21.11 档，Fabric + NeoForge，JEI 27.55.0.122，Gradle 9.5.0 / loom 1.17.491）：`ResourceLocation` 改名 `Identifier`；键盘 mixin 换 `keyPress(long,int,KeyEvent)`（反汇编 GLFW 接线确认第二参仍为动作值；refmap 正确产出 intermediary 映射）；Toast 访问器 `getToasts` → `getToastManager`；按线裁剪 forge 模块。构建全绿。
+- **26.1.x**（26.1 / 26.1.1 / 26.1.2 三档全构建，Java 25）：MC 26.1+ 去混淆——全部模块改 `dev.architectury.loom-no-remap`，无 mappings / refmap / `mod*` 依赖配置；三档矩阵 `gradle/version-matrix.properties` + `build-local-26x.bat <档>`（findstr 键匹配带尾随 `=` 防前缀串扰、-P 整引号转发防 `<`/`>` 被当重定向）；元数据占位符按档展开；JEI 构件名随线不随档（29.54.0.123 只发布在 `jei-26.1.2-*` 构件名下，附属用 `jei_mc` 属性解耦）。三档全绿。
+- **26.2**（Fabric + NeoForge，JEI 30.48.0.244）：Toast 静态工厂 `multiline(Minecraft,…)` 移除，`addOrUpdate` 直接收 `ToastManager`（经 `Minecraft.gui` 字段）。构建全绿。
+- **26.3**（Fabric + NeoForge，JEI 31.25.0.136，SDL 输入世代）：GLFW 从 MC 移除——输入常量改 `InputConstants`（SDL 扫描码域，数字键非 ASCII 顺序改逐键判等），键盘 mixin 取 `KeyEvent.shortcutKey()`（vanilla 与 KeyMapping 同域）；组件补丁 `entrySet()` 移除改 `split().added()` + `TypedDataComponent.encodeValue`。构建全绿。
+
+网络环境记录：`maven.neoforged.net` 存在 DNS 污染（连接超时会中断整条 Gradle 解析），附属仓库列表已做内容过滤（blamejared 提前 + 平台仓库排除 loom 本地组）；26.x 三线 JEI 按钮 API 已下载 `-common-api` jar javap 实证（此前 ROADMAP 附录 A 为发布日期推断）。
+
+实机验证未做（口径对齐主模组八分支同步轮＝构建验证）；各线实例已具备（1.21.1 三平台、其余线双平台），实机排期待定。附属侧 as-built 细节见 `dev/jei-for-todolist/docs/in-progress/feat-jei-addon.md` §12。
