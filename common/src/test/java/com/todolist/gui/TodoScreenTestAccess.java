@@ -261,7 +261,7 @@ final class TodoScreenTestAccess {
      */
     boolean isSidebarToggleButtonVisibleForTest() {
         Button button = readScreenField("sidebarToggleButton", Button.class);
-        return button != null && button.visible;
+        return button != null && button.isVisible();
     }
 
     /**
@@ -335,7 +335,7 @@ final class TodoScreenTestAccess {
      */
     boolean isApplyJoinProjectButtonVisibleForTest() {
         Button button = readScreenField("applyJoinProjectBtn", Button.class);
-        return button != null && button.visible;
+        return button != null && button.isVisible();
     }
 
     /**
@@ -345,7 +345,7 @@ final class TodoScreenTestAccess {
      */
     boolean isDeleteProjectButtonVisibleForTest() {
         Button button = readScreenField("deleteProjectBtn", Button.class);
-        return button != null && button.visible;
+        return button != null && button.isVisible();
     }
 
     /**
@@ -957,7 +957,7 @@ final class TodoScreenTestAccess {
     void clickDetailCloseButtonForTest() {
         Button button = readScreenField("detailCloseButton", Button.class);
         if (button != null) {
-            button.onPress(new KeyEvent(0, 0, 0));
+            button.onPress(new KeyEvent(0, 0, 0, false));
         }
     }
 
@@ -974,7 +974,7 @@ final class TodoScreenTestAccess {
     void clickAddSubtaskButtonForTest() {
         Button button = readScreenField("addSubtaskButton", Button.class);
         if (button != null) {
-            button.onPress(new KeyEvent(0, 0, 0));
+            button.onPress(new KeyEvent(0, 0, 0, false));
         }
     }
 
@@ -985,7 +985,7 @@ final class TodoScreenTestAccess {
      */
     boolean isAddSubtaskButtonVisibleForTest() {
         Button button = readScreenField("addSubtaskButton", Button.class);
-        return button != null && button.visible;
+        return button != null && button.isVisible();
     }
 
     /**
@@ -1032,7 +1032,7 @@ final class TodoScreenTestAccess {
      */
     boolean isClaimButtonVisibleForTest() {
         Button button = readScreenField("claimButton", Button.class);
-        return button != null && button.visible;
+        return button != null && button.isVisible();
     }
 
     /**
@@ -1052,7 +1052,7 @@ final class TodoScreenTestAccess {
      */
     boolean isAbandonButtonVisibleForTest() {
         Button button = readScreenField("abandonButton", Button.class);
-        return button != null && button.visible;
+        return button != null && button.isVisible();
     }
 
     /**
@@ -1062,7 +1062,7 @@ final class TodoScreenTestAccess {
      */
     boolean isAssignOthersButtonVisibleForTest() {
         Button button = readScreenField("assignOthersButton", Button.class);
-        return button != null && button.visible;
+        return button != null && button.isVisible();
     }
 
     /**

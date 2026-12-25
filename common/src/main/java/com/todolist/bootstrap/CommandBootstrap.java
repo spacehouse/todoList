@@ -1,9 +1,16 @@
 package com.todolist.bootstrap;
 
 import com.mojang.brigadier.Command;
+import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.server.permissions.PermissionProviderCheck;
+import net.minecraft.server.permissions.PermissionCheck;
+import com.mojang.serialization.MapCodec;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
@@ -221,429 +228,429 @@ public final class CommandBootstrap {
                 .then(Commands.literal("task")
                         .then(Commands.literal("list")
                                 .executes(ctx -> sendTaskList(ctx.getSource(), "all", "all", null))
-                                .then(Commands.argument("status", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestTaskListStatuses)
+                                .then(Commands.argument("status", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestTaskListStatuses))
                                         .executes(ctx -> sendTaskList(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "status"),
+                                                StringArgument.getString(ctx, "status"),
                                                 "all",
                                                 null
                                         ))
-                                        .then(Commands.argument("priority", StringArgumentType.word())
-                                                .suggests(CommandBootstrap::suggestTaskListPriorities)
+                                        .then(Commands.argument("priority", StringArgument.word())
+                                                .suggests(serverSuggestions(CommandBootstrap::suggestTaskListPriorities))
                                                 .executes(ctx -> sendTaskList(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "status"),
-                                                        StringArgumentType.getString(ctx, "priority"),
+                                                        StringArgument.getString(ctx, "status"),
+                                                        StringArgument.getString(ctx, "priority"),
                                                         null
                                                 ))
-                                                .then(Commands.argument("text", StringArgumentType.greedyString())
+                                                .then(Commands.argument("text", StringArgument.greedyString())
                                                         .executes(ctx -> sendTaskList(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "status"),
-                                                                StringArgumentType.getString(ctx, "priority"),
-                                                                StringArgumentType.getString(ctx, "text")
+                                                                StringArgument.getString(ctx, "status"),
+                                                                StringArgument.getString(ctx, "priority"),
+                                                                StringArgument.getString(ctx, "text")
                                                         ))))))
                         .then(Commands.literal("listp")
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
                                         .executes(ctx -> sendTaskListByProject(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "projectId"),
+                                                StringArgument.getString(ctx, "projectId"),
                                                 "all",
                                                 "all",
                                                 null
                                         ))
-                                        .then(Commands.argument("status", StringArgumentType.word())
-                                                .suggests(CommandBootstrap::suggestTaskListStatuses)
+                                        .then(Commands.argument("status", StringArgument.word())
+                                                .suggests(serverSuggestions(CommandBootstrap::suggestTaskListStatuses))
                                                 .executes(ctx -> sendTaskListByProject(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "status"),
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "status"),
                                                         "all",
                                                         null
                                                 ))
-                                                .then(Commands.argument("priority", StringArgumentType.word())
-                                                        .suggests(CommandBootstrap::suggestTaskListPriorities)
+                                                .then(Commands.argument("priority", StringArgument.word())
+                                                        .suggests(serverSuggestions(CommandBootstrap::suggestTaskListPriorities))
                                                         .executes(ctx -> sendTaskListByProject(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "projectId"),
-                                                                StringArgumentType.getString(ctx, "status"),
-                                                                StringArgumentType.getString(ctx, "priority"),
+                                                                StringArgument.getString(ctx, "projectId"),
+                                                                StringArgument.getString(ctx, "status"),
+                                                                StringArgument.getString(ctx, "priority"),
                                                                 null
                                                         ))
-                                                        .then(Commands.argument("text", StringArgumentType.greedyString())
+                                                        .then(Commands.argument("text", StringArgument.greedyString())
                                                                 .executes(ctx -> sendTaskListByProject(
                                                                         ctx.getSource(),
-                                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                                        StringArgumentType.getString(ctx, "status"),
-                                                                        StringArgumentType.getString(ctx, "priority"),
-                                                                StringArgumentType.getString(ctx, "text")
+                                                                        StringArgument.getString(ctx, "projectId"),
+                                                                        StringArgument.getString(ctx, "status"),
+                                                                        StringArgument.getString(ctx, "priority"),
+                                                                StringArgument.getString(ctx, "text")
                                                                 )))))))
                         .then(Commands.literal("more")
                                 .executes(ctx -> executeTaskListPageTurn(ctx.getSource(), 1)))
                         .then(Commands.literal("prev")
                                 .executes(ctx -> executeTaskListPageTurn(ctx.getSource(), -1)))
                         .then(Commands.literal("add")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("title", StringArgumentType.string())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("title", StringArgument.string())
                                         .executes(ctx -> executeTaskAdd(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "title"),
+                                                StringArgument.getString(ctx, "title"),
                                                 null,
                                                 null
                                         ))
-                                        .then(Commands.argument("description", StringArgumentType.string())
+                                        .then(Commands.argument("description", StringArgument.string())
                                                 .executes(ctx -> executeTaskAdd(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "title"),
-                                                        StringArgumentType.getString(ctx, "description"),
+                                                        StringArgument.getString(ctx, "title"),
+                                                        StringArgument.getString(ctx, "description"),
                                                         null
                                                 ))
-                                                .then(Commands.argument("tags", StringArgumentType.greedyString())
+                                                .then(Commands.argument("tags", StringArgument.greedyString())
                                                         .executes(ctx -> executeTaskAdd(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "title"),
-                                                                StringArgumentType.getString(ctx, "description"),
-                                                                StringArgumentType.getString(ctx, "tags")
+                                                                StringArgument.getString(ctx, "title"),
+                                                                StringArgument.getString(ctx, "description"),
+                                                                StringArgument.getString(ctx, "tags")
                                                         ))))))
                         .then(Commands.literal("addp")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestBindableProjectIds)
-                                        .then(Commands.argument("title", StringArgumentType.string())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestBindableProjectIds))
+                                        .then(Commands.argument("title", StringArgument.string())
                                                 .executes(ctx -> executeTaskAddWithProject(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "title"),
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "title"),
                                                         null,
                                                         null
                                                 ))
-                                                .then(Commands.argument("description", StringArgumentType.string())
+                                                .then(Commands.argument("description", StringArgument.string())
                                                         .executes(ctx -> executeTaskAddWithProject(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "projectId"),
-                                                                StringArgumentType.getString(ctx, "title"),
-                                                                StringArgumentType.getString(ctx, "description"),
+                                                                StringArgument.getString(ctx, "projectId"),
+                                                                StringArgument.getString(ctx, "title"),
+                                                                StringArgument.getString(ctx, "description"),
                                                                 null
                                                         ))
-                                                        .then(Commands.argument("tags", StringArgumentType.greedyString())
+                                                        .then(Commands.argument("tags", StringArgument.greedyString())
                                                                 .executes(ctx -> executeTaskAddWithProject(
                                                                         ctx.getSource(),
-                                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                                        StringArgumentType.getString(ctx, "title"),
-                                                                        StringArgumentType.getString(ctx, "description"),
-                                                                        StringArgumentType.getString(ctx, "tags")
+                                                                        StringArgument.getString(ctx, "projectId"),
+                                                                        StringArgument.getString(ctx, "title"),
+                                                                        StringArgument.getString(ctx, "description"),
+                                                                        StringArgument.getString(ctx, "tags")
                                                                 )))))))
                         .then(Commands.literal("clean")
                                 .then(Commands.literal("confirm")
                                         .executes(ctx -> executeTaskCleanConfirm(ctx.getSource())))
-                                .then(Commands.argument("scope", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestTaskCleanScopes)
-                                        .then(Commands.argument("project", StringArgumentType.word())
-                                                .suggests(CommandBootstrap::suggestTaskCleanProjects)
-                                                .then(Commands.argument("status", StringArgumentType.word())
-                                                        .suggests(CommandBootstrap::suggestTaskCleanStatuses)
+                                .then(Commands.argument("scope", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestTaskCleanScopes))
+                                        .then(Commands.argument("project", StringArgument.word())
+                                                .suggests(serverSuggestions(CommandBootstrap::suggestTaskCleanProjects))
+                                                .then(Commands.argument("status", StringArgument.word())
+                                                        .suggests(serverSuggestions(CommandBootstrap::suggestTaskCleanStatuses))
                                                         .executes(ctx -> requestTaskCleanConfirm(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "scope"),
-                                                                StringArgumentType.getString(ctx, "project"),
-                                                                StringArgumentType.getString(ctx, "status")
+                                                                StringArgument.getString(ctx, "scope"),
+                                                                StringArgument.getString(ctx, "project"),
+                                                                StringArgument.getString(ctx, "status")
                                                         ))))))
                         .then(Commands.literal("done")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("taskId", StringArgumentType.word())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("taskId", StringArgument.word())
                                         .executes(ctx -> executeTaskDone(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "taskId")
+                                                StringArgument.getString(ctx, "taskId")
                                         ))))
                         .then(Commands.literal("trigger")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
                                 .then(Commands.literal("set")
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
-                                                .then(Commands.argument("type", StringArgumentType.word())
-                                                        .suggests(CommandBootstrap::suggestTaskTriggerTypes)
+                                        .then(Commands.argument("taskId", StringArgument.word())
+                                                .then(Commands.argument("type", StringArgument.word())
+                                                        .suggests(serverSuggestions(CommandBootstrap::suggestTaskTriggerTypes))
                                                         .then(Commands.argument("target", net.minecraft.commands.arguments.IdentifierArgument.id())
                                                                 .executes(ctx -> executeTaskTriggerSet(
                                                                         ctx.getSource(),
-                                                                        StringArgumentType.getString(ctx, "taskId"),
-                                                                        StringArgumentType.getString(ctx, "type"),
+                                                                        StringArgument.getString(ctx, "taskId"),
+                                                                        StringArgument.getString(ctx, "type"),
                                                                         net.minecraft.commands.arguments.IdentifierArgument.getId(ctx, "target").toString(),
                                                                         1
                                                                 ))
-                                                                .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                                                .then(Commands.argument("count", IntegerArgument.integer(1))
                                                                         .executes(ctx -> executeTaskTriggerSet(
                                                                                 ctx.getSource(),
-                                                                                StringArgumentType.getString(ctx, "taskId"),
-                                                                                StringArgumentType.getString(ctx, "type"),
+                                                                                StringArgument.getString(ctx, "taskId"),
+                                                                                StringArgument.getString(ctx, "type"),
                                                                                 net.minecraft.commands.arguments.IdentifierArgument.getId(ctx, "target").toString(),
-                                                                                IntegerArgumentType.getInteger(ctx, "count")
+                                                                                IntegerArgument.getInteger(ctx, "count")
                                                                         )))))))
                                 .then(Commands.literal("clear")
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
+                                        .then(Commands.argument("taskId", StringArgument.word())
                                                 .executes(ctx -> executeTaskTriggerClear(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "taskId")
+                                                        StringArgument.getString(ctx, "taskId")
                                                 ))))
                                 .then(Commands.literal("info")
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
+                                        .then(Commands.argument("taskId", StringArgument.word())
                                                 .executes(ctx -> executeTaskTriggerInfo(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "taskId")
+                                                        StringArgument.getString(ctx, "taskId")
                                                 )))))
                         .then(Commands.literal("donep")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("taskId", StringArgument.word())
                                                 .executes(ctx -> executeTaskDoneByProject(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "taskId")
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "taskId")
                                                 )))))
                         .then(Commands.literal("claimp")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("taskId", StringArgument.word())
                                                 .executes(ctx -> executeTaskClaimByProject(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "taskId")
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "taskId")
                                                 )))))
                         .then(Commands.literal("abandonp")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("taskId", StringArgument.word())
                                                 .executes(ctx -> executeTaskAbandonByProject(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "taskId")
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "taskId")
                                                 )))))
                         .then(Commands.literal("remove")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("taskId", StringArgumentType.word())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("taskId", StringArgument.word())
                                         .executes(ctx -> executeTaskRemove(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "taskId")
+                                                StringArgument.getString(ctx, "taskId")
                                         ))))
                         .then(Commands.literal("removep")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("taskId", StringArgument.word())
                                                 .executes(ctx -> executeTaskRemoveByProject(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "taskId")
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "taskId")
                                                 )))))
                         .then(Commands.literal("assignp")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("taskId", StringArgumentType.word())
-                                                .then(Commands.argument("member", StringArgumentType.word())
-                                                        .suggests(CommandBootstrap::suggestAssignableProjectMembers)
+                                .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("taskId", StringArgument.word())
+                                                .then(Commands.argument("member", StringArgument.word())
+                                                        .suggests(serverSuggestions(CommandBootstrap::suggestAssignableProjectMembers))
                                                         .executes(ctx -> executeTaskAssignByProject(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "projectId"),
-                                                                StringArgumentType.getString(ctx, "taskId"),
-                                                                StringArgumentType.getString(ctx, "member")
+                                                                StringArgument.getString(ctx, "projectId"),
+                                                                StringArgument.getString(ctx, "taskId"),
+                                                                StringArgument.getString(ctx, "member")
                                                         )))))))
                 .then(Commands.literal("project")
                         .then(Commands.literal("create")
-                                .then(Commands.argument("scope", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestProjectScopes)
-                                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                                .then(Commands.argument("scope", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestProjectScopes))
+                                        .then(Commands.argument("name", StringArgument.greedyString())
                                                 .executes(ctx -> executeProjectCreate(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "scope"),
-                                                        StringArgumentType.getString(ctx, "name")
+                                                        StringArgument.getString(ctx, "scope"),
+                                                        StringArgument.getString(ctx, "name")
                                                 )))))
                         .then(Commands.literal("rename")
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("name", StringArgument.greedyString())
                                                 .executes(ctx -> executeProjectRename(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "name")
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "name")
                                                 )))))
                         .then(Commands.literal("member-create")
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("enabled", StringArgumentType.word())
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("enabled", StringArgument.word())
                                                 .executes(ctx -> executeProjectAllowMemberCreate(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "enabled")
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "enabled")
                                                 )))))
                         .then(Commands.literal("all-player-claim-complete")
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                        .then(Commands.argument("enabled", StringArgumentType.word())
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                        .then(Commands.argument("enabled", StringArgument.word())
                                                 .executes(ctx -> executeProjectAllowAllPlayersClaimComplete(
                                                         ctx.getSource(),
-                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                        StringArgumentType.getString(ctx, "enabled")
+                                                        StringArgument.getString(ctx, "projectId"),
+                                                        StringArgument.getString(ctx, "enabled")
                                                 )))))
                         .then(Commands.literal("star")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.HUD_CONTROL, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
+                                .requires(requirementFor(CommandPermissionSemantic.HUD_CONTROL))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
                                         .executes(ctx -> executeProjectStarState(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "projectId"),
+                                                StringArgument.getString(ctx, "projectId"),
                                                 true
                                         ))))
                         .then(Commands.literal("unstar")
-                                .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.HUD_CONTROL, null))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
+                                .requires(requirementFor(CommandPermissionSemantic.HUD_CONTROL))
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
                                         .executes(ctx -> executeProjectStarState(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "projectId"),
+                                                StringArgument.getString(ctx, "projectId"),
                                                 false
                                         ))))
                         .then(Commands.literal("member")
                                 .then(Commands.literal("add")
-                                        .then(Commands.argument("projectId", StringArgumentType.word())
-                                                .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                                .then(Commands.argument("member", StringArgumentType.word())
-                                                        .suggests(CommandBootstrap::suggestAddableProjectMembers)
+                                        .then(Commands.argument("projectId", StringArgument.word())
+                                                .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                                .then(Commands.argument("member", StringArgument.word())
+                                                        .suggests(serverSuggestions(CommandBootstrap::suggestAddableProjectMembers))
                                                         .executes(ctx -> executeProjectMemberAdd(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "projectId"),
-                                                                StringArgumentType.getString(ctx, "member")
+                                                                StringArgument.getString(ctx, "projectId"),
+                                                                StringArgument.getString(ctx, "member")
                                                         )))))
                                 .then(Commands.literal("remove")
-                                        .then(Commands.argument("projectId", StringArgumentType.word())
-                                                .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                                .then(Commands.argument("memberUuid", StringArgumentType.word())
-                                                        .suggests(CommandBootstrap::suggestRemovableProjectMemberIds)
+                                        .then(Commands.argument("projectId", StringArgument.word())
+                                                .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                                .then(Commands.argument("memberUuid", StringArgument.word())
+                                                        .suggests(serverSuggestions(CommandBootstrap::suggestRemovableProjectMemberIds))
                                                         .executes(ctx -> executeProjectMemberRemove(
                                                                 ctx.getSource(),
-                                                                StringArgumentType.getString(ctx, "projectId"),
-                                                                StringArgumentType.getString(ctx, "memberUuid")
+                                                                StringArgument.getString(ctx, "projectId"),
+                                                                StringArgument.getString(ctx, "memberUuid")
                                                         )))))
                                 .then(Commands.literal("role")
-                                        .then(Commands.argument("projectId", StringArgumentType.word())
-                                                .suggests(CommandBootstrap::suggestSelectableProjectIds)
-                                                .then(Commands.argument("memberUuid", StringArgumentType.word())
-                                                        .suggests(CommandBootstrap::suggestRoleEditableProjectMemberIds)
-                                                        .then(Commands.argument("role", StringArgumentType.word())
-                                                                .suggests(CommandBootstrap::suggestProjectMemberRoles)
+                                        .then(Commands.argument("projectId", StringArgument.word())
+                                                .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
+                                                .then(Commands.argument("memberUuid", StringArgument.word())
+                                                        .suggests(serverSuggestions(CommandBootstrap::suggestRoleEditableProjectMemberIds))
+                                                        .then(Commands.argument("role", StringArgument.word())
+                                                                .suggests(serverSuggestions(CommandBootstrap::suggestProjectMemberRoles))
                                                                 .executes(ctx -> executeProjectMemberRole(
                                                                         ctx.getSource(),
-                                                                        StringArgumentType.getString(ctx, "projectId"),
-                                                                        StringArgumentType.getString(ctx, "memberUuid"),
-                                                                        StringArgumentType.getString(ctx, "role")
+                                                                        StringArgument.getString(ctx, "projectId"),
+                                                                        StringArgument.getString(ctx, "memberUuid"),
+                                                                        StringArgument.getString(ctx, "role")
                                                                 )))))))
                         .then(Commands.literal("remove")
                                 .then(Commands.literal("confirm")
                                         .executes(ctx -> executeProjectRemoveConfirm(ctx.getSource())))
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestRemovableProjectIds)
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestRemovableProjectIds))
                                         .executes(ctx -> requestProjectRemoveConfirm(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "projectId")
+                                                StringArgument.getString(ctx, "projectId")
                                         ))))
                         .then(Commands.literal("select")
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestSelectableProjectIds)
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestSelectableProjectIds))
                                         .executes(ctx -> executeProjectSelect(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "projectId")
+                                                StringArgument.getString(ctx, "projectId")
                                         ))))
                         .then(Commands.literal("list")
-                                .then(Commands.argument("mode", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestProjectListModes)
+                                .then(Commands.argument("mode", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestProjectListModes))
                                         .executes(ctx -> sendProjectList(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "mode")
+                                                StringArgument.getString(ctx, "mode")
                                         )))))
                 .then(Commands.literal("hud")
-                        .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.HUD_CONTROL, null))
+                        .requires(requirementFor(CommandPermissionSemantic.HUD_CONTROL))
                         .then(Commands.literal("toggle")
                                 .executes(ctx -> toggleHudStatus(ctx.getSource())))
                         .then(Commands.literal("set")
-                                .then(Commands.argument("enabled", StringArgumentType.word())
+                                .then(Commands.argument("enabled", StringArgument.word())
                                         .executes(ctx -> setHudStatus(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "enabled")
+                                                StringArgument.getString(ctx, "enabled")
                                         )))))
                 .then(Commands.literal("join")
                         .then(Commands.literal("project")
-                                .then(Commands.argument("projectId", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestJoinableProjectIds)
+                                .then(Commands.argument("projectId", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestJoinableProjectIds))
                                         .executes(ctx -> executeJoinProject(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "projectId")
+                                                StringArgument.getString(ctx, "projectId")
                                         ))))
                         .then(buildJoinDecisionLiteral("accept", true))
                         .then(buildJoinDecisionLiteral("deny", false)))
                 .then(Commands.literal("reload-db")
-                        .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.ADMIN, null))
+                        .requires(requirementFor(CommandPermissionSemantic.ADMIN))
                         .executes(ctx -> reloadH2Database(ctx.getSource())))
                 .then(Commands.literal("h2")
-                        .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.ADMIN, null))
+                        .requires(requirementFor(CommandPermissionSemantic.ADMIN))
                         .then(Commands.literal("status")
                                 .executes(ctx -> sendH2Status(ctx.getSource())))
                         .then(Commands.literal("backup")
                                 .executes(ctx -> backupH2(ctx.getSource(), null))
-                                .then(Commands.argument("name", StringArgumentType.word())
+                                .then(Commands.argument("name", StringArgument.word())
                                         .executes(ctx -> backupH2(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "name")
+                                                StringArgument.getString(ctx, "name")
                                         ))))
                         .then(Commands.literal("backups")
                                 .executes(ctx -> listH2Backups(ctx.getSource())))
                         .then(Commands.literal("restore")
                                 .executes(ctx -> stageH2Restore(ctx.getSource(), "latest"))
-                                .then(Commands.argument("version", StringArgumentType.word())
+                                .then(Commands.argument("version", StringArgument.word())
                                         .executes(ctx -> stageH2Restore(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "version")
+                                                StringArgument.getString(ctx, "version")
                                         ))))
                         .then(Commands.literal("reload-db")
                                 .executes(ctx -> reloadH2Database(ctx.getSource())))
                         .then(Commands.literal("health")
                                 .executes(ctx -> checkH2Health(ctx.getSource()))))
                 .then(Commands.literal("admin")
-                        .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.ADMIN, null))
+                        .requires(requirementFor(CommandPermissionSemantic.ADMIN))
                         .then(Commands.literal("command-access")
                                 .executes(ctx -> sendCommandAccessMode(ctx.getSource()))
-                                .then(Commands.argument("mode", StringArgumentType.word())
-                                        .suggests(CommandBootstrap::suggestCommandAccessModes)
+                                .then(Commands.argument("mode", StringArgument.word())
+                                        .suggests(serverSuggestions(CommandBootstrap::suggestCommandAccessModes))
                                         .executes(ctx -> setCommandAccessMode(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "mode")
+                                                StringArgument.getString(ctx, "mode")
                                         )))))
                 .then(Commands.literal("import")
-                        .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.EDIT, null))
-                        .then(Commands.argument("file", StringArgumentType.string())
+                        .requires(requirementFor(CommandPermissionSemantic.EDIT))
+                        .then(Commands.argument("file", StringArgument.string())
                                 .executes(ctx -> executeTaskImport(
                                         ctx.getSource(),
-                                        StringArgumentType.getString(ctx, "file"),
+                                        StringArgument.getString(ctx, "file"),
                                         null
                                 ))
-                                .then(Commands.argument("project", StringArgumentType.greedyString())
+                                .then(Commands.argument("project", StringArgument.greedyString())
                                         .executes(ctx -> executeTaskImport(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "file"),
-                                                StringArgumentType.getString(ctx, "project")
+                                                StringArgument.getString(ctx, "file"),
+                                                StringArgument.getString(ctx, "project")
                                         )))))
                 .then(Commands.literal("selftest")
-                        .requires(source -> hasCommandPermission(source, CommandPermissionSemantic.ADMIN, null))
+                        .requires(requirementFor(CommandPermissionSemantic.ADMIN))
                         .then(Commands.literal("list")
                                 .executes(ctx -> executeSelfTestList(ctx.getSource())))
                         .then(Commands.literal("run")
                                 .executes(ctx -> executeSelfTestRun(ctx.getSource(), "all"))
-                                .then(Commands.argument("caseId", StringArgumentType.word())
+                                .then(Commands.argument("caseId", StringArgument.word())
                                         .executes(ctx -> executeSelfTestRun(
                                                 ctx.getSource(),
-                                                StringArgumentType.getString(ctx, "caseId")
+                                                StringArgument.getString(ctx, "caseId")
                                         )))));
 
         LiteralCommandNode<CommandSourceStack> todoRootNode = dispatcher.register(todoRoot);
@@ -655,8 +662,8 @@ public final class CommandBootstrap {
      */
     private static LiteralArgumentBuilder<CommandSourceStack> buildJoinDecisionLiteral(String literal, boolean approved) {
         return Commands.literal(literal)
-                .then(Commands.argument("projectId", StringArgumentType.word())
-                        .then(Commands.argument("applicantUuid", StringArgumentType.word())
+                .then(Commands.argument("projectId", StringArgument.word())
+                        .then(Commands.argument("applicantUuid", StringArgument.word())
                                 .executes(ctx -> executeJoinDecision(ctx.getSource(), ctx, approved))));
     }
 
@@ -668,11 +675,11 @@ public final class CommandBootstrap {
         if (approver == null) {
             return COMMAND_FAILURE;
         }
-        String projectId = StringArgumentType.getString(ctx, "projectId");
+        String projectId = StringArgument.getString(ctx, "projectId");
         if (ensureCommandPermission(source, CommandPermissionSemantic.PROJECT_ADMIN, projectId) == COMMAND_FAILURE) {
             return COMMAND_FAILURE;
         }
-        String applicantUuid = StringArgumentType.getString(ctx, "applicantUuid");
+        String applicantUuid = StringArgument.getString(ctx, "applicantUuid");
         if (!isValidUuidToken(applicantUuid)) {
             return sendCommandFailure(source, "command.todolist.join.invalid_applicant_uuid");
         }
@@ -901,6 +908,9 @@ public final class CommandBootstrap {
      * @return 命令执行结果
      */
     private static int executeSelfTestList(CommandSourceStack source) {
+        if (ensureCommandPermission(source, CommandPermissionSemantic.ADMIN) == COMMAND_FAILURE) {
+            return COMMAND_FAILURE;
+        }
         List<String> console = SelfTestSupport.caseIds(false);
         List<String> all = SelfTestSupport.caseIds(true);
         List<String> playerOnly = new ArrayList<>(all);
@@ -927,6 +937,9 @@ public final class CommandBootstrap {
      * @return 命令执行结果
      */
     private static int executeSelfTestRun(CommandSourceStack source, String caseId) {
+        if (ensureCommandPermission(source, CommandPermissionSemantic.ADMIN) == COMMAND_FAILURE) {
+            return COMMAND_FAILURE;
+        }
         ServerPlayer player = getPlayerOrNull(source);
         MinecraftServer server = source.getServer();
         String onlyId = caseId == null || caseId.isBlank() ? "all" : caseId;
@@ -3800,6 +3813,59 @@ public final class CommandBootstrap {
     /**
      * 根据语义和上下文判断命令来源是否具备执行权限。
      */
+    /**
+     * 26.4：命令节点要求必须使用可序列化的权限检查对象；
+     * 按动态配置语义构造 PermissionProviderCheck 供 requires 使用。
+     */
+    private static PermissionProviderCheck<CommandSourceStack> requirementFor(CommandPermissionSemantic semantic) {
+        return new PermissionProviderCheck<>(new ConfigCommandPermissionCheck(semantic));
+    }
+
+    /**
+     * 基于配置模式与 OP 权限的动态 PermissionCheck（仅依赖权限集）。
+     */
+    private static final class ConfigCommandPermissionCheck implements PermissionCheck {
+        private final CommandPermissionSemantic semantic;
+
+        /**
+         * 创建动态权限检查。
+         *
+         * @param semantic 命令权限语义
+         */
+        private ConfigCommandPermissionCheck(CommandPermissionSemantic semantic) {
+            this.semantic = semantic;
+        }
+
+        /**
+         * 按配置命令访问模式与 OP 权限判定节点可用性。
+         *
+         * @param permissions 命令源权限集
+         * @return 是否允许执行
+         */
+        @Override
+        public boolean check(PermissionSet permissions) {
+            boolean op = permissions != null && permissions.hasPermission(Permissions.COMMANDS_GAMEMASTER);
+            ModConfig.CommandAccessMode accessMode = ModConfig.getInstance().getCommandAccessMode();
+            return switch (semantic) {
+                case ADMIN -> op;
+                case VIEW, HUD_CONTROL -> accessMode != ModConfig.CommandAccessMode.OP_ONLY || op;
+                case EDIT -> accessMode == ModConfig.CommandAccessMode.FULL || op;
+                default -> false;
+            };
+        }
+
+        /**
+         * 返回权限检查编解码器；命令树同步只读取受限标记，不传输检查细节，
+         * 此处提供单位编解码器满足接口契约。
+         *
+         * @return 编解码器
+         */
+        @Override
+        public MapCodec<ConfigCommandPermissionCheck> codec() {
+            return MapCodec.unit(this);
+        }
+    }
+
     private static boolean hasCommandPermission(CommandSourceStack source, CommandPermissionSemantic semantic, String projectId) {
         if (semantic == CommandPermissionSemantic.ADMIN) {
             return source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
@@ -3910,8 +3976,8 @@ public final class CommandBootstrap {
     /**
      * 为 addp 命令的 projectId 参数提供自动补全，只返回玩家权限范围内可关联的项目 ID。
      */
-    private static CompletableFuture<Suggestions> suggestBindableProjectIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
-        CommandSourceStack source = ctx.getSource();
+    private static CompletableFuture<Suggestions> suggestBindableProjectIds(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
+        SuggestionContext source = ctx.getSource();
         ServerPlayer player = getPlayerOrNull(source);
         if (player == null) {
             return builder.buildFuture();
@@ -3944,6 +4010,24 @@ public final class CommandBootstrap {
     }
 
     /**
+     * 从 26.4 建议上下文提取来源玩家，不触发任何提示输出。
+     */
+    private static ServerPlayer getPlayerOrNull(SuggestionContext source) {
+        if (source != null && source.entity() instanceof ServerPlayer player) {
+            return player;
+        }
+        return null;
+    }
+
+    /**
+     * 将 26.4 服务端建议函数包装为命令树可注册的 SuggestionProvider。
+     */
+    private static SuggestionProvider<CommandSourceStack> serverSuggestions(
+            BiFunction<CommandContext<? extends SuggestionContext>, SuggestionsBuilder, CompletableFuture<Suggestions>> provider) {
+        return SuggestionProviders.serverOnly((server, ctx, builder) -> provider.apply(ctx, builder));
+    }
+
+    /**
      * 判断玩家是否具备团队项目管理员语义权限（项目经理/负责人/OP）。
      */
     private static boolean hasProjectAdminPermission(CommandSourceStack source, ServerPlayer player, String projectId) {
@@ -3967,42 +4051,42 @@ public final class CommandBootstrap {
     /**
      * 解析玩家在指定项目中的权限角色（与项目权限中心角色模型对齐）。
      */
-    private static CompletableFuture<Suggestions> suggestTaskListStatuses(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestTaskListStatuses(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(TASK_LIST_STATUS_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestTaskListPriorities(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestTaskListPriorities(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(TASK_LIST_PRIORITY_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestTaskCleanScopes(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestTaskCleanScopes(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(TASK_CLEAN_SCOPE_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestTaskCleanProjects(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestTaskCleanProjects(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(TASK_CLEAN_PROJECT_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestTaskCleanStatuses(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestTaskCleanStatuses(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(TASK_CLEAN_STATUS_SUGGESTIONS, builder);
     }
 
     /**
      * 为任务触发器类型参数提供候选项。
      */
-    private static CompletableFuture<Suggestions> suggestTaskTriggerTypes(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestTaskTriggerTypes(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(TASK_TRIGGER_TYPE_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestProjectScopes(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestProjectScopes(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(PROJECT_SCOPE_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestProjectListModes(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestProjectListModes(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(PROJECT_LIST_MODE_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestProjectMemberRoles(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestProjectMemberRoles(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(PROJECT_MEMBER_ROLE_SUGGESTIONS, builder);
     }
 
@@ -4013,18 +4097,18 @@ public final class CommandBootstrap {
      * @param builder 补全构建器
      * @return 补全结果
      */
-    private static CompletableFuture<Suggestions> suggestCommandAccessModes(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestCommandAccessModes(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestWords(COMMAND_ACCESS_MODE_SUGGESTIONS, builder);
     }
 
-    private static CompletableFuture<Suggestions> suggestSelectableProjectIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
-        CommandSourceStack source = ctx.getSource();
+    private static CompletableFuture<Suggestions> suggestSelectableProjectIds(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
+        SuggestionContext source = ctx.getSource();
         ServerPlayer player = getPlayerOrNull(source);
         if (player == null) {
             return builder.buildFuture();
         }
         String playerUuid = player.getStringUUID();
-        MinecraftServer server = source.getServer();
+        MinecraftServer server = source.server();
         for (Project project : TodoListCommon.getProjectManager().getAllProjects()) {
             if (project == null || project.getId() == null || project.getId().isBlank()) {
                 continue;
@@ -4037,18 +4121,18 @@ public final class CommandBootstrap {
         return builder.buildFuture();
     }
 
-    private static CompletableFuture<Suggestions> suggestAddableProjectMembers(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
-        CommandSourceStack source = ctx.getSource();
+    private static CompletableFuture<Suggestions> suggestAddableProjectMembers(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
+        SuggestionContext source = ctx.getSource();
         ServerPlayer player = getPlayerOrNull(source);
         if (player == null) {
             return builder.buildFuture();
         }
-        String projectId = StringArgumentType.getString(ctx, "projectId");
+        String projectId = StringArgument.getString(ctx, "projectId");
         Project project = TodoListCommon.getProjectManager().getProject(projectId);
-        if (project == null || project.getScope() != Project.Scope.TEAM || source.getServer() == null) {
+        if (project == null || project.getScope() != Project.Scope.TEAM || source.server() == null) {
             return builder.buildFuture();
         }
-        for (ServerPlayer online : source.getServer().getPlayerList().getPlayers()) {
+        for (ServerPlayer online : source.server().getPlayerList().getPlayers()) {
             if (online == null) {
                 continue;
             }
@@ -4065,13 +4149,13 @@ public final class CommandBootstrap {
     /**
      * 为团队任务指派命令提供可选成员建议，包含成员 UUID 与缓存名称。
      */
-    private static CompletableFuture<Suggestions> suggestAssignableProjectMembers(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
-        CommandSourceStack source = ctx.getSource();
+    private static CompletableFuture<Suggestions> suggestAssignableProjectMembers(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
+        SuggestionContext source = ctx.getSource();
         ServerPlayer player = getPlayerOrNull(source);
         if (player == null) {
             return builder.buildFuture();
         }
-        String projectId = StringArgumentType.getString(ctx, "projectId");
+        String projectId = StringArgument.getString(ctx, "projectId");
         Project project = TodoListCommon.getProjectManager().getProject(projectId);
         if (project == null || project.getScope() != Project.Scope.TEAM) {
             return builder.buildFuture();
@@ -4102,25 +4186,25 @@ public final class CommandBootstrap {
         return builder.buildFuture();
     }
 
-    private static CompletableFuture<Suggestions> suggestRemovableProjectMemberIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestRemovableProjectMemberIds(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestProjectMemberIds(ctx, builder, false);
     }
 
-    private static CompletableFuture<Suggestions> suggestRoleEditableProjectMemberIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestRoleEditableProjectMemberIds(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
         return suggestProjectMemberIds(ctx, builder, true);
     }
 
     private static CompletableFuture<Suggestions> suggestProjectMemberIds(
-            CommandContext<CommandSourceStack> ctx,
+            CommandContext<? extends SuggestionContext> ctx,
             SuggestionsBuilder builder,
             boolean excludeProjectManager
     ) {
-        CommandSourceStack source = ctx.getSource();
+        SuggestionContext source = ctx.getSource();
         ServerPlayer player = getPlayerOrNull(source);
         if (player == null) {
             return builder.buildFuture();
         }
-        String projectId = StringArgumentType.getString(ctx, "projectId");
+        String projectId = StringArgument.getString(ctx, "projectId");
         Project project = TodoListCommon.getProjectManager().getProject(projectId);
         if (project == null || project.getScope() != Project.Scope.TEAM) {
             return builder.buildFuture();
@@ -4138,8 +4222,8 @@ public final class CommandBootstrap {
         return builder.buildFuture();
     }
 
-    private static CompletableFuture<Suggestions> suggestRemovableProjectIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
-        CommandSourceStack source = ctx.getSource();
+    private static CompletableFuture<Suggestions> suggestRemovableProjectIds(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
+        SuggestionContext source = ctx.getSource();
         ServerPlayer player = getPlayerOrNull(source);
         if (player == null) {
             return builder.buildFuture();
@@ -4164,8 +4248,8 @@ public final class CommandBootstrap {
         return builder.buildFuture();
     }
 
-    private static CompletableFuture<Suggestions> suggestJoinableProjectIds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
-        CommandSourceStack source = ctx.getSource();
+    private static CompletableFuture<Suggestions> suggestJoinableProjectIds(CommandContext<? extends SuggestionContext> ctx, SuggestionsBuilder builder) {
+        SuggestionContext source = ctx.getSource();
         ServerPlayer player = getPlayerOrNull(source);
         if (player == null) {
             return builder.buildFuture();

@@ -107,19 +107,19 @@ final class TodoScreenProjectActionSupport {
                                        Button deleteProjectBtn,
                                        Button applyJoinProjectBtn) {
         if (addProjectBtn != null) {
-            addProjectBtn.visible = sidebarVisible;
+            addProjectBtn.setVisible(sidebarVisible);
             addProjectBtn.active = sidebarVisible;
         }
         if (editProjectBtn != null) {
-            editProjectBtn.visible = sidebarVisible;
+            editProjectBtn.setVisible(sidebarVisible);
             editProjectBtn.active = sidebarVisible && editProjectBtn.active;
         }
         if (deleteProjectBtn != null) {
-            deleteProjectBtn.visible = sidebarVisible && deleteProjectBtn.visible;
+            deleteProjectBtn.setVisible(sidebarVisible && deleteProjectBtn.isVisible());
             deleteProjectBtn.active = sidebarVisible && deleteProjectBtn.active;
         }
         if (applyJoinProjectBtn != null) {
-            applyJoinProjectBtn.visible = sidebarVisible && applyJoinProjectBtn.visible;
+            applyJoinProjectBtn.setVisible(sidebarVisible && applyJoinProjectBtn.isVisible());
             applyJoinProjectBtn.active = sidebarVisible && applyJoinProjectBtn.active;
         }
     }

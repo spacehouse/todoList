@@ -607,6 +607,12 @@ public final class GuiTestSupport {
     public static MouseButtonEvent mouseEvent(double x, double y) {
         // 26.3：输入层 GLFW→SDL 后鼠标按键编号从 0 基变 1 基（SDL_BUTTON_LEFT=1，
         // AbstractWidget.isValidClickButton 亦改为判定 button==1）。
+        // 26.4：AbstractWidget.isMouseOver 新增输入设备判定（getLastInputType().isMouse()），
+        // 直接派发鼠标事件前同步切换测试客户端输入类型，模拟真实点击前的鼠标输入态。
+        Minecraft current = Minecraft.getInstance();
+        if (current instanceof FakeMinecraftClient fake) {
+            fake.setTestLastInputType(InputType.MOUSE);
+        }
         return new MouseButtonEvent(x, y, new MouseButtonInfo(1, 0));
     }
 
@@ -651,7 +657,7 @@ public final class GuiTestSupport {
          */
         @Override
         public int width(FormattedText text) {
-            return text == null ? 0 : width(text.getString());
+            return text == null ? 0 : width(text.getString(1048576));
         }
 
         /**

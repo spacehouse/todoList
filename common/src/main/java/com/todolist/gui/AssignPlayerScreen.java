@@ -116,7 +116,7 @@ final class AssignPlayerScreen extends Screen {
                 }
             }).bounds(dialogLayout.dialogX(), btnY, dialogLayout.dialogWidth(), 20).build();
             button.active = false;
-            button.visible = false;
+            button.setVisible(false);
             this.addRenderableWidget(button);
             playerButtons[i] = button;
         }
@@ -252,11 +252,11 @@ final class AssignPlayerScreen extends Screen {
             Button button = playerButtons[i];
             AssignableMember entry = getMemberForRow(i);
             if (entry == null) {
-                button.visible = false;
+                button.setVisible(false);
                 button.active = false;
                 button.setMessage(Component.empty());
             } else {
-                button.visible = true;
+                button.setVisible(true);
                 button.active = true;
                 button.setMessage(Component.nullToEmpty(entry.displayName));
             }
@@ -304,8 +304,6 @@ final class AssignPlayerScreen extends Screen {
     /**
      * 处理成员列表区域的滚轮事件。
      *
-     * @param mouseX 鼠标 X 坐标
-     * @param mouseY 鼠标 Y 坐标
      * @param horizontalAmount 水平滚动量
      * @param verticalAmount 垂直滚动量
      * @return 继续沿用父类结果
@@ -331,14 +329,14 @@ final class AssignPlayerScreen extends Screen {
      * 渲染任务指派弹窗。
      *
      * @param context 当前绘制上下文
-     * @param mouseX 鼠标 X 坐标
-     * @param mouseY 鼠标 Y 坐标
-     * @param delta 渲染插值
      */
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, ModConfig.getInstance().getBackgroundColor());
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     /**

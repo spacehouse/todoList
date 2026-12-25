@@ -11,6 +11,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
@@ -93,7 +94,7 @@ public final class TaskTriggerService {
         }
         String itemId = BuiltInRegistries.ITEM.getKey(product.getItem()).toString();
         dispatch(player, bucket -> advanceMatchingTasks(
-                player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, ItemVariantSupport.snapshot(product), Math.max(1, product.getCount())));
+                player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, ItemVariantSupport.snapshot(product, registryAccessOf(player)), Math.max(1, product.getCount())));
     }
 
     /**
@@ -337,7 +338,7 @@ public final class TaskTriggerService {
         }
         String itemId = BuiltInRegistries.ITEM.getKey(product.getItem()).toString();
         runPersonalEventDirect(player, bucket -> advanceMatchingTasks(
-                player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, ItemVariantSupport.snapshot(product), Math.max(1, product.getCount())));
+                player, bucket, TaskTrigger.Type.CRAFT_ITEM, itemId, ItemVariantSupport.snapshot(product, registryAccessOf(player)), Math.max(1, product.getCount())));
     }
 
     /** selftest 专用：同步驱动破坏方块事件推进。 */
@@ -704,6 +705,19 @@ public final class TaskTriggerService {
      * @param tagMembership  标签归属判定器
      * @return 目标串到持有数量的映射
      */
+    /**
+     * 读取玩家所在世界的注册表访问（用于动态注册表组件的变体编解码）。
+     *
+     * @param player 玩家
+     * @return 注册表访问；不可用时返回 null
+     */
+    private static RegistryAccess registryAccessOf(ServerPlayer player) {
+        if (player == null || player.level() == null) {
+            return null;
+        }
+        return player.level().registryAccess();
+    }
+
     private static Map<String, Integer> countHeldItems(ServerPlayer player, List<Task> probe,
                                                        java.util.function.BiPredicate<String, String> tagMembership) {
         Set<String> seenTargets = new HashSet<>();
@@ -722,8 +736,9 @@ public final class TaskTriggerService {
             if (stack == null || stack.isEmpty()) {
                 continue;
             }
-            tally.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), ItemVariantSupport.snapshot(stack), stack.getCount());
-            addContainerContents(stack, tally);
+            RegistryAccess access = registryAccessOf(player);
+            tally.add(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), ItemVariantSupport.snapshot(stack, access), stack.getCount());
+            addContainerContents(stack, tally, access);
         }
         return tally.snapshot();
     }
@@ -761,6 +776,17 @@ public final class TaskTriggerService {
      * @param tally          持有量统计器
      */
     static void addContainerContents(ItemStack containerStack, HeldItemTally tally) {
+        addContainerContents(containerStack, tally, null);
+    }
+
+    /**
+     * 把容器物品内部的物品堆（含组件变体快照）记入持有量统计器，只展开一层（带注册表上下文）。
+     *
+     * @param containerStack 容器物品堆
+     * @param tally          持有量统计器
+     * @param access         注册表访问
+     */
+    static void addContainerContents(ItemStack containerStack, HeldItemTally tally, RegistryAccess access) {
         if (containerStack == null || containerStack.isEmpty() || tally == null) {
             return;
         }
@@ -777,7 +803,7 @@ public final class TaskTriggerService {
             if (itemId.isEmpty() || count <= 0) {
                 continue;
             }
-            tally.add(itemId, ItemVariantSupport.snapshot(inner), count);
+            tally.add(itemId, ItemVariantSupport.snapshot(inner, access), count);
         }
     }
 

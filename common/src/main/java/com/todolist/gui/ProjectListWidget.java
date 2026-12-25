@@ -223,12 +223,12 @@ public class ProjectListWidget implements Renderable, GuiEventListener, Narratab
      * 渲染项目侧栏的背景、项目行、星标与滚动条。
      *
      * @param context GUI 绘制上下文
-     * @param mouseX 鼠标 X 坐标
-     * @param mouseY 鼠标 Y 坐标
-     * @param delta 帧间隔
      */
     @Override
-    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         ModConfig config = ModConfig.getInstance();
         Font textRenderer = client.font;
 
@@ -383,7 +383,7 @@ public class ProjectListWidget implements Renderable, GuiEventListener, Narratab
      * @return 旁白优先级
      */
     @Override
-    public NarrationPriority narrationPriority() {
+    public NarrationPriority narrationPriority(net.minecraft.client.gui.narration.NarrationTrigger trigger) {
         return NarrationPriority.NONE;
     }
 

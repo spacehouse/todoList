@@ -98,7 +98,7 @@ final class TodoScreenProjectSearchSupport {
         return dropdownOpen
                 && canUseProjectSearchPrefixDropdown(teamSpaceMode, sidebarVisible)
                 && projectSearchField != null
-                && projectSearchField.visible;
+                && projectSearchField.isVisible();
     }
 
     static boolean syncProjectSearchPrefixDropdownState(boolean dropdownOpen,
@@ -154,7 +154,7 @@ final class TodoScreenProjectSearchSupport {
 
     static boolean isProjectSearchFieldHit(EditBox projectSearchField, double mouseX, double mouseY) {
         return projectSearchField != null
-                && projectSearchField.visible
+                && projectSearchField.isVisible()
                 && projectSearchField.isMouseOver(mouseX, mouseY);
     }
 

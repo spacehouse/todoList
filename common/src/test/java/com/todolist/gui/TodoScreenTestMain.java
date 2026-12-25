@@ -2576,7 +2576,7 @@ public final class TodoScreenTestMain {
         ScreenDriver.init(minecraft, screen);
         Task parent = createEmptySubtaskViaDetailButton(screen, "Parent Escape Empty Child");
 
-        screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 41, 0));
+        screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 41, 0, false));
 
         GuiTestSupport.assertEquals(parentScreen, minecraft.getLastScreen(), "按 Esc 后应关闭当前待办界面");
         access(screen).switchProjectForTest(access(screen).getCurrentProjectForTest());
@@ -2599,7 +2599,7 @@ public final class TodoScreenTestMain {
         Task parent = createEmptySubtaskViaDetailButton(screen, "Parent Escape Persisted Empty Child");
         waitForTaskSaveToFinish(screen);
 
-        screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 41, 0));
+        screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 41, 0, false));
 
         GuiTestSupport.assertEquals(parentScreen, minecraft.getLastScreen(), "自动保存窗口结束后按 Esc 也应关闭当前待办界面");
         access(screen).switchProjectForTest(access(screen).getCurrentProjectForTest());
@@ -3609,7 +3609,7 @@ public final class TodoScreenTestMain {
     private static Screen openClearCompletedConfirmScreen(FakeMinecraftClient minecraft, TodoScreen screen) {
         Button button = access(screen).getClearCompletedButtonForTest();
         GuiTestSupport.assertNotNull(button, "存在已完成任务时应创建清理按钮");
-        GuiTestSupport.assertTrue(button.visible, "存在已完成任务时清理按钮应可见");
+        GuiTestSupport.assertTrue(button.isVisible(), "存在已完成任务时清理按钮应可见");
         GuiTestSupport.assertTrue(button.active, "存在已完成任务时清理按钮应可点击");
         ScreenDriver.click(button);
         Screen confirmScreen = minecraft.getLastScreen();

@@ -127,7 +127,7 @@ public class TodoClient implements ClientModInitializer {
         hudRenderer = new TodoHudRenderer(client);
         ClientPlatformAdapter.setHudRendererSupplier(() -> hudRenderer);
 
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("todolist", "hud"), (drawContext, tickDelta) -> {
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("todolist", "hud"), (drawContext) -> {
             if (client.player != null) {
                 hudRenderer.render(drawContext, 0.0F);
                 TodoToastRenderer.render(drawContext, client.font, drawContext.guiWidth());

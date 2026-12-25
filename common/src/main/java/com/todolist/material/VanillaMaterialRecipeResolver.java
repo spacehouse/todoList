@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -245,6 +246,21 @@ public final class VanillaMaterialRecipeResolver implements MaterialRecipeResolv
      * @return 标签资源 ID；不是标签输入或无法判定时返回 null
      */
     private static String resolveIngredientTag(Ingredient ingredient) {
+        // 26.4：Ingredient#display 固定返回 TagSlotDisplay，可直接读取 HolderSet 标签键；
+        // 优先走该路径，避免纯 JsonOps 编码时丢失动态标签身份。
+        try {
+            if (ingredient.display() instanceof SlotDisplay.TagSlotDisplay tagDisplay) {
+                HolderSet<net.minecraft.world.item.Item> tagSet = tagDisplay.tag();
+                if (tagSet != null) {
+                    String resolved = tagSet.unwrapKey().map(key -> key.location().toString()).orElse(null);
+                    if (resolved != null && !resolved.isEmpty()) {
+                        return resolved;
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // 继续走下方 CODEC 兼容路径
+        }
         JsonElement json;
         try {
             json = Ingredient.CODEC.encodeStart(JsonOps.INSTANCE, ingredient).result().orElse(null);

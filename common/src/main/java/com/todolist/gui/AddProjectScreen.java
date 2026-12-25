@@ -194,12 +194,15 @@ public class AddProjectScreen extends Screen {
      * 渲染新建项目弹窗与标题文本。
      */
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, ModConfig.getInstance().getBackgroundColor());
         int w = Math.max(180, Math.min(320, width - 20));
         int h = Math.max(140, Math.min(180, height - 20));
@@ -212,7 +215,7 @@ public class AddProjectScreen extends Screen {
         context.text(font, title, x + 10, y + 10, 0xFFFFFFFF, false);
         context.text(font, Component.translatable("gui.todolist.label.name"), x + 10, y + 25, 0xFFAAAAAA, false);
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
 

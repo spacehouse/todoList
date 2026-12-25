@@ -92,13 +92,13 @@ public final class GuiScenarioTestMain {
         typeText(screen, "18");
         GuiTestSupport.assertEquals("18", field.getValue(), "键盘输入路径应把字符追加到输入框");
 
-        screen.keyPressed(new KeyEvent(InputConstants.KEY_BACKSPACE, 8, 0));
+        screen.keyPressed(new KeyEvent(InputConstants.KEY_BACKSPACE, 8, 0, false));
         GuiTestSupport.assertEquals("1", field.getValue(), "退格键应删除末尾字符");
 
         typeText(screen, "80");
         GuiTestSupport.assertEquals("180", field.getValue(), "追加输入应保留已有内容");
 
-        screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 13, 0));
+        screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 13, 0, false));
         GuiTestSupport.assertEquals("180", field.getValue(), "回车不应破坏输入框内容");
     }
 

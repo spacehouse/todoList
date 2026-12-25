@@ -67,7 +67,7 @@ public final class ScreenDriver {
      */
     public static void click(Button button) {
         if (button != null) {
-            button.onPress(new KeyEvent(0, 0, 0));
+            button.onPress(new KeyEvent(0, 0, 0, false));
         }
     }
 
@@ -89,7 +89,7 @@ public final class ScreenDriver {
      * @param screen 目标界面
      */
     public static void pressEnter(Screen screen) {
-        screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 13, 0));
+        screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 13, 0, false));
     }
 
     /**

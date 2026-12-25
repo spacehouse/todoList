@@ -396,7 +396,10 @@ public class TaskListWidget implements Renderable {
     }
 
     @Override
-    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         ModConfig config = ModConfig.getInstance();
 
         // 绘制背景

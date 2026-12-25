@@ -1,6 +1,8 @@
 package com.todolist.task;
 
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -28,6 +30,17 @@ public final class ItemVariantSupport {
      * @return 变体 NBT 副本；物品为空或没有非默认组件时返回 null
      */
     public static CompoundTag snapshot(ItemStack stack) {
+        return snapshot(stack, null);
+    }
+
+    /**
+     * 读取物品变体快照副本（带注册表上下文，兼容动态注册表组件如附魔）。
+     *
+     * @param stack  物品堆
+     * @param access 注册表访问；为 null 时退化为纯 NbtOps（仅支持静态注册表组件）
+     * @return 变体 NBT 副本；物品为空或没有非默认组件时返回 null
+     */
+    public static CompoundTag snapshot(ItemStack stack, RegistryAccess access) {
         if (stack == null || stack.isEmpty()) {
             return null;
         }
@@ -35,7 +48,8 @@ public final class ItemVariantSupport {
         if (patch == null || patch.isEmpty()) {
             return null;
         }
-        DataResult<Tag> encoded = DataComponentPatch.CODEC.encodeStart(NbtOps.INSTANCE, patch);
+        DynamicOps<Tag> ops = access == null ? NbtOps.INSTANCE : access.createSerializationContext(NbtOps.INSTANCE);
+        DataResult<Tag> encoded = DataComponentPatch.CODEC.encodeStart(ops, patch);
         Tag tag = encoded.result().orElse(null);
         if (!(tag instanceof CompoundTag compound) || compound.isEmpty()) {
             return null;
@@ -54,17 +68,39 @@ public final class ItemVariantSupport {
     }
 
     /**
+     * 判断物品堆是否带有变体数据（带注册表上下文）。
+     *
+     * @param stack  物品堆
+     * @param access 注册表访问
+     * @return 带变体数据时返回 true
+     */
+    public static boolean hasVariant(ItemStack stack, RegistryAccess access) {
+        return snapshot(stack, access) != null;
+    }
+
+    /**
      * 把物品堆格式化为规范目标串（物品 ID + 组件变体）；无变体时退化为裸物品 ID。
      *
      * @param stack 物品堆
      * @return 规范目标串；空物品返回空串
      */
     public static String formatTarget(ItemStack stack) {
+        return formatTarget(stack, null);
+    }
+
+    /**
+     * 把物品堆格式化为规范目标串（带注册表上下文）。
+     *
+     * @param stack  物品堆
+     * @param access 注册表访问
+     * @return 规范目标串；空物品返回空串
+     */
+    public static String formatTarget(ItemStack stack, RegistryAccess access) {
         if (stack == null || stack.isEmpty()) {
             return "";
         }
         String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        return TriggerTarget.format(itemId, snapshot(stack));
+        return TriggerTarget.format(itemId, snapshot(stack, access));
     }
 
     /**
@@ -75,6 +111,18 @@ public final class ItemVariantSupport {
      * @return 物品堆；物品未注册或组件补丁非法时返回 null
      */
     public static ItemStack createStack(String itemId, CompoundTag variant) {
+        return createStack(itemId, variant, null);
+    }
+
+    /**
+     * 按物品 ID 与变体快照还原物品堆（带注册表上下文）。
+     *
+     * @param itemId  物品资源 ID
+     * @param variant 组件补丁 NBT，可为 null
+     * @param access  注册表访问
+     * @return 物品堆；物品未注册或组件补丁非法时返回 null
+     */
+    public static ItemStack createStack(String itemId, CompoundTag variant, RegistryAccess access) {
         if (itemId == null || itemId.isEmpty()) {
             return null;
         }
@@ -84,7 +132,8 @@ public final class ItemVariantSupport {
         }
         ItemStack stack = new ItemStack(item);
         if (variant != null && !variant.isEmpty()) {
-            DataResult<DataComponentPatch> decoded = DataComponentPatch.CODEC.parse(NbtOps.INSTANCE, variant);
+            DynamicOps<Tag> ops = access == null ? NbtOps.INSTANCE : access.createSerializationContext(NbtOps.INSTANCE);
+            DataResult<DataComponentPatch> decoded = DataComponentPatch.CODEC.parse(ops, variant);
             DataComponentPatch patch = decoded.result().orElse(null);
             if (patch == null) {
                 return null;

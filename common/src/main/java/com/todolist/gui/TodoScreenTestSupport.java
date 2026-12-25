@@ -265,8 +265,8 @@ final class TodoScreenTestSupport {
             return;
         }
         Button button = playerButtons[rowIndex];
-        if (button != null && button.active && button.visible) {
-            button.onPress(new KeyEvent(0, 0, 0));
+        if (button != null && button.active && button.isVisible()) {
+            button.onPress(new KeyEvent(0, 0, 0, false));
         }
     }
 }

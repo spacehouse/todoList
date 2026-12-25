@@ -55,15 +55,15 @@ public final class SelfTestItemCompat {
      * @param server 服务端
      * @return 附魔注册表；不可用时返回 null
      */
-    @SuppressWarnings("unchecked")
     private static Registry<Enchantment> enchantmentRegistry(MinecraftServer server) {
         if (server == null) {
             return null;
         }
-        return server.registryAccess().registries()
-                .filter(entry -> Registries.ENCHANTMENT.equals(entry.key()))
-                .map(entry -> (Registry<Enchantment>) entry.value())
-                .findFirst().orElse(null);
+        try {
+            return server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        } catch (RuntimeException exception) {
+            return null;
+        }
     }
 
     /**
@@ -140,6 +140,7 @@ public final class SelfTestItemCompat {
      * @return 变体目标串
      */
     public static String sharpnessBookTarget(MinecraftServer server) {
-        return ItemVariantSupport.formatTarget(enchantedBook(server, "minecraft:sharpness", 5));
+        return ItemVariantSupport.formatTarget(enchantedBook(server, "minecraft:sharpness", 5),
+                server == null ? null : server.registryAccess());
     }
 }

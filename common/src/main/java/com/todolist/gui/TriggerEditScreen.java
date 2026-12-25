@@ -332,11 +332,14 @@ public class TriggerEditScreen extends Screen {
      * 渲染编辑面板与字段标签。
      */
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, com.todolist.config.ModConfig.getInstance().getBackgroundColor());
         int w = Math.max(220, Math.min(320, width - 30));
         int h = panelHeight();
@@ -360,7 +363,7 @@ public class TriggerEditScreen extends Screen {
         if (type == TaskTrigger.Type.ITEM_COLLECT) {
             context.text(font, Component.translatable("gui.todolist.trigger.edit.collect_scope_hint"), x + 10, y + h - 12, 0xFF777777, false);
         }
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     /**

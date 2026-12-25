@@ -312,7 +312,10 @@ public final class ItemTitleRenderer {
         if (plainStack(target.id()) == null) {
             return null;
         }
-        return ItemVariantSupport.createStack(target.id(), target.nbtCopy());
+        net.minecraft.client.Minecraft current = net.minecraft.client.Minecraft.getInstance();
+        net.minecraft.core.RegistryAccess access = current == null || current.level == null
+                ? null : current.level.registryAccess();
+        return ItemVariantSupport.createStack(target.id(), target.nbtCopy(), access);
     }
 
     /**

@@ -13,7 +13,6 @@ import com.todolist.platform.DataPathProvider;
 import com.todolist.project.Project;
 import com.todolist.task.Task;
 import com.todolist.task.TaskManager;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -23,7 +22,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
@@ -33,7 +32,7 @@ import com.mojang.blaze3d.platform.InputConstants;
  * NeoForge 平台客户端主类，负责客户端初始化、HUD 集成与状态同步。
  *
  * <p>v1_21_6 覆盖：1.21.6 起 NeoForge HUD 渲染重构为 GuiLayer 层体系，
- * 本覆盖改用 RegisterGuiLayersEvent 注册模组 HUD 层（替代基线的
+ * 本覆盖改用 RegisterHudLayersEvent 注册模组 HUD 层（替代基线的
  * RenderGuiEvent.Post 事件路径），并在层首次渲染时输出 info 日志，
  * 便于实机排查 HUD 未显示问题；其余逻辑与基线一致。
  * 适用于 1.21.6/1.21.7/1.21.8。
@@ -108,7 +107,7 @@ public final class NeoForgeTodoClient {
         IEventBus modEventBus = ModLoadingContext.get().getActiveContainer().getEventBus();
         modEventBus.addListener(NeoForgeTodoClient::onRegisterKeyMappingsEvent);
         // v1_21_6 覆盖：HUD 改走 mod 总线的 GUI 层注册事件，不再监听 RenderGuiEvent.Post
-        modEventBus.addListener(NeoForgeTodoClient::onRegisterGuiLayersEvent);
+        modEventBus.addListener(NeoForgeTodoClient::onRegisterHudLayersEvent);
     }
 
     /**
@@ -123,11 +122,11 @@ public final class NeoForgeTodoClient {
     }
 
     /**
-     * 注册模组 HUD 渲染层（v1_21_6 覆盖：对齐 21.6 GUI 层体系）。
+     * 注册模组 HUD 渲染层（26.4：RegisterHudLayersEvent / HudLayer 新体系）。
      *
-     * @param event GUI 层注册事件
+     * @param event HUD 层注册事件
      */
-    private static void onRegisterGuiLayersEvent(RegisterGuiLayersEvent event) {
+    private static void onRegisterHudLayersEvent(RegisterHudLayersEvent event) {
         event.registerAboveAll(HUD_LAYER_ID, NeoForgeTodoClient::renderHudLayer);
     }
 
@@ -135,9 +134,8 @@ public final class NeoForgeTodoClient {
      * 渲染 HUD 层，首次渲染时输出诊断日志。
      *
      * @param guiGraphics 绘制上下文
-     * @param deltaTracker 帧间插值跟踪器
      */
-    private static void renderHudLayer(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
+    private static void renderHudLayer(GuiGraphicsExtractor guiGraphics) {
         if (hudRenderer == null) {
             // FML 10（21.9+）下 mod 构造期 Minecraft 实例可能尚未就绪，
             // initialize 阶段的 registerHudRenderer 可能静默跳过；渲染层兜底惰性创建
@@ -157,9 +155,7 @@ public final class NeoForgeTodoClient {
             hudLayerFirstRenderLogged = true;
             TodoListNeoForge.LOGGER.info("Todo List HUD layer first render triggered (NeoForge gui layer)");
         }
-        float partialTick = deltaTracker != null
-                ? deltaTracker.getGameTimeDeltaPartialTick(true)
-                : 0.0f;
+        float partialTick = guiGraphics.partialTicks();
         hudRenderer.render(guiGraphics, partialTick);
         // 触发器完成浮动提示与 HUD 同层渲染（与 Forge/Fabric 端保持一致）
         TodoToastRenderer.render(guiGraphics, Minecraft.getInstance().font, guiGraphics.guiWidth());

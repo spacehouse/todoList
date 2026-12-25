@@ -577,12 +577,15 @@ public class ProjectSettingsScreen extends Screen implements ProjectManager.Proj
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, ModConfig.getInstance().getBackgroundColor());
         boolean isTeam = project.getScope() == Project.Scope.TEAM;
         layout = computeResponsiveLayout(isTeam);
@@ -598,7 +601,7 @@ public class ProjectSettingsScreen extends Screen implements ProjectManager.Proj
             context.text(font, Component.translatable("gui.todolist.label.members"), layout.dialogX + 10, layout.dialogY + 76, 0xFFAAAAAA, false);
         }
         
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
     private class MemberListWidget extends ContainerObjectSelectionList<MemberListWidget.MemberEntry> {
@@ -725,7 +728,7 @@ public class ProjectSettingsScreen extends Screen implements ProjectManager.Proj
             }
 
             @Override
-            public void extractContent(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            public void extractContent(GuiGraphicsExtractor context, boolean hovered) {
                 // 1.21.9：列表项渲染基类签名改为 renderContent，行位置改由 Entry 布局接口获取
                 int x = this.getContentX();
                 int y = this.getContentY();
@@ -733,8 +736,8 @@ public class ProjectSettingsScreen extends Screen implements ProjectManager.Proj
                 int entryHeight = this.getContentHeight();
                 context.text(font, name, x + 2, y + 4, 0xFFFFFFFF, false);
                 syncButtonLayout(x, y, entryWidth, entryHeight);
-                this.removeBtn.extractRenderState(context, mouseX, mouseY, tickDelta);
-                this.roleBtn.extractRenderState(context, mouseX, mouseY, tickDelta);
+                this.removeBtn.extractRenderState(context);
+                this.roleBtn.extractRenderState(context);
             }
 
             /**
@@ -859,14 +862,14 @@ public class ProjectSettingsScreen extends Screen implements ProjectManager.Proj
              * 点击角色按钮，供测试驱动角色切换行为。
              */
             public void clickRoleButtonForTest() {
-                roleBtn.onPress(new KeyEvent(0, 0, 0));
+                roleBtn.onPress(new KeyEvent(0, 0, 0, false));
             }
 
             /**
              * 点击移出按钮，供测试驱动移出成员行为。
              */
             public void clickRemoveButtonForTest() {
-                removeBtn.onPress(new KeyEvent(0, 0, 0));
+                removeBtn.onPress(new KeyEvent(0, 0, 0, false));
             }
         }
     }

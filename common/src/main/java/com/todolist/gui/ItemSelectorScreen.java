@@ -441,12 +441,13 @@ public class ItemSelectorScreen extends Screen {
         Inventory inventory = minecraft.player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (stack == null || stack.isEmpty() || !ItemVariantSupport.hasVariant(stack)) {
+            net.minecraft.core.RegistryAccess access = minecraft.level == null ? null : minecraft.level.registryAccess();
+            if (stack == null || stack.isEmpty() || !ItemVariantSupport.hasVariant(stack, access)) {
                 continue;
             }
             ItemStack sample = stack.copy();
             sample.setCount(1);
-            variants.computeIfAbsent(ItemVariantSupport.formatTarget(sample), ignored -> sample);
+            variants.computeIfAbsent(ItemVariantSupport.formatTarget(sample, access), ignored -> sample);
         }
         for (Map.Entry<String, ItemStack> entry : variants.entrySet()) {
             ItemStack sample = entry.getValue();
@@ -641,11 +642,14 @@ public class ItemSelectorScreen extends Screen {
      * 渲染搜索框、结果列表（图标 + 名称 + ID）与滚动指示；悬停某行时在该行上方显示物品原生提示。
      */
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         hoveredEntry = null;
         context.fill(0, 0, this.width, this.height, com.todolist.config.ModConfig.getInstance().getBackgroundColor());
         int w = panelWidth();
@@ -656,7 +660,7 @@ public class ItemSelectorScreen extends Screen {
         context.outline(x, y, w, h, 0xFF606060);
 
         context.text(font, title, x + 8, y + 10, 0xFFE0B240, false);
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
 
         int rows = visibleRows();
         int endIndex = Math.min(filtered.size(), scrollOffset + rows);

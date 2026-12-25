@@ -1447,7 +1447,7 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         clearCompletedButton = Button.builder(clearCompletedText, button -> openClearCompletedConfirmScreen())
                 .bounds(contentX, listTop, clearCompletedButtonWidth, 16)
                 .build();
-        clearCompletedButton.visible = false;
+        clearCompletedButton.setVisible(false);
         clearCompletedButton.active = false;
         this.addRenderableWidget(clearCompletedButton);
 
@@ -1565,25 +1565,25 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         boolean sidebarVisible = layoutMetrics.sidebarVisible;
         boolean detailVisible = layoutMetrics.detailVisible;
         if (myViewButton != null) {
-            myViewButton.visible = sidebarVisible;
+            myViewButton.setVisible(sidebarVisible);
         }
         boolean teamViewButtonsVisible = sidebarVisible && currentSpaceMode == SpaceMode.TEAM;
         if (unassignedViewButton != null) {
-            unassignedViewButton.visible = teamViewButtonsVisible;
+            unassignedViewButton.setVisible(teamViewButtonsVisible);
         }
         if (allViewButton != null) {
-            allViewButton.visible = teamViewButtonsVisible;
+            allViewButton.setVisible(teamViewButtonsVisible);
         }
         if (personalSpaceButton != null) {
-            personalSpaceButton.visible = sidebarVisible;
+            personalSpaceButton.setVisible(sidebarVisible);
             personalSpaceButton.active = sidebarVisible && currentSpaceMode != SpaceMode.PERSONAL;
         }
         if (teamSpaceButton != null) {
-            teamSpaceButton.visible = sidebarVisible;
+            teamSpaceButton.setVisible(sidebarVisible);
             teamSpaceButton.active = sidebarVisible && teamProjectsEnabled && currentSpaceMode != SpaceMode.TEAM;
         }
         if (projectSearchField != null) {
-            projectSearchField.visible = sidebarVisible;
+            projectSearchField.setVisible(sidebarVisible);
             projectSearchField.active = sidebarVisible;
         }
         TodoScreenProjectActionSupport.applySidebarVisibility(
@@ -1593,17 +1593,17 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
                 deleteProjectBtn,
                 applyJoinProjectBtn);
         if (quickAddField != null) {
-            quickAddField.visible = true;
+            quickAddField.setVisible(true);
             quickAddField.active = true;
         }
         if (quickAddItemButton != null) {
             boolean quickAddButtonVisible = TodoScreenPermissionSupport.canAddTaskInView(this.minecraft, currentProject, viewMode.name());
-            quickAddItemButton.visible = quickAddButtonVisible;
+            quickAddItemButton.setVisible(quickAddButtonVisible);
             quickAddItemButton.active = quickAddButtonVisible;
         }
         if (quickAddTriggerButton != null) {
             boolean quickAddTriggerVisible = TodoScreenPermissionSupport.canAddTaskInView(this.minecraft, currentProject, viewMode.name());
-            quickAddTriggerButton.visible = quickAddTriggerVisible;
+            quickAddTriggerButton.setVisible(quickAddTriggerVisible);
             quickAddTriggerButton.active = quickAddTriggerVisible;
             // 选中可承载子任务的顶层任务时，按钮语义变为「为其新增子触发任务」，让层级意图在点击前可见
             boolean asSubtask = quickAddTriggerVisible && resolveTriggerCreationParentTaskId() != null;
@@ -1616,28 +1616,28 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         }
         if (quickAddMaterialButton != null) {
             boolean quickAddMaterialVisible = TodoScreenPermissionSupport.canAddTaskInView(this.minecraft, currentProject, viewMode.name());
-            quickAddMaterialButton.visible = quickAddMaterialVisible;
+            quickAddMaterialButton.setVisible(quickAddMaterialVisible);
             quickAddMaterialButton.active = quickAddMaterialVisible;
         }
         applyDetailWidgetEditability();
         if (claimButton != null) {
-            claimButton.visible = detailVisible && claimButton.visible;
+            claimButton.setVisible(detailVisible && claimButton.isVisible());
             claimButton.active = detailVisible && claimButton.active;
         }
         if (abandonButton != null) {
-            abandonButton.visible = detailVisible && abandonButton.visible;
+            abandonButton.setVisible(detailVisible && abandonButton.isVisible());
             abandonButton.active = detailVisible && abandonButton.active;
         }
         if (assignOthersButton != null) {
-            assignOthersButton.visible = detailVisible && assignOthersButton.visible;
+            assignOthersButton.setVisible(detailVisible && assignOthersButton.isVisible());
             assignOthersButton.active = detailVisible && assignOthersButton.active;
         }
         if (addSubtaskButton != null) {
-            addSubtaskButton.visible = detailVisible && addSubtaskButton.visible;
+            addSubtaskButton.setVisible(detailVisible && addSubtaskButton.isVisible());
             addSubtaskButton.active = detailVisible && addSubtaskButton.active;
         }
         if (sidebarToggleButton != null) {
-            sidebarToggleButton.visible = layoutMetrics.sidebarOverlay;
+            sidebarToggleButton.setVisible(layoutMetrics.sidebarOverlay);
             sidebarToggleButton.active = layoutMetrics.sidebarOverlay;
         }
         projectSearchPrefixDropdownOpen = TodoScreenProjectSearchSupport.syncProjectSearchPrefixDropdownState(
@@ -1785,17 +1785,17 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
      * 覆盖默认背景渲染，避免父类在 render 阶段重复绘制背景遮罩。
      *
      * @param context 绘制上下文
-     * @param mouseX 鼠标 X 坐标
-     * @param mouseY 鼠标 Y 坐标
-     * @param delta 帧间隔
      */
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         refreshClearCompletedButtonState();
         context.fill(0, 0, this.width, this.height, ModConfig.getInstance().getBackgroundColor());
 
@@ -1817,18 +1817,18 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
                 currentProject,
                 configButton,
                 sidebarToggleButton);
-        if (taskListWidget != null) taskListWidget.extractRenderState(context, mouseX, mouseY, delta);
+        if (taskListWidget != null) taskListWidget.extractRenderState(context);
         if (projectListWidget != null && isSidebarPanelVisible()) {
-            projectListWidget.extractRenderState(context, mouseX, mouseY, delta);
+            projectListWidget.extractRenderState(context);
         }
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
 
         int color = 0xFFFFFFFF;
         int textH = this.font.lineHeight;
         Component parentContext = resolveSelectedTaskParentContextComponent();
 
-        if (descField != null && descField.visible) {
+        if (descField != null && descField.isVisible()) {
             int dy = descField.getY() - textH - 2;
             if (parentContext != null) {
                 int parentY = dy - textH - 4;
@@ -1836,7 +1836,7 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
             }
             context.text(this.font, Component.translatable("gui.todolist.label.description"), descField.getX(), dy, color, false);
         }
-        if (tagField != null && tagField.visible) {
+        if (tagField != null && tagField.isVisible()) {
             int zy = tagField.getY() - textH - 2;
             context.text(this.font, Component.translatable("gui.todolist.label.tags"), tagField.getX(), zy, color, false);
         }
@@ -2032,34 +2032,34 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         refreshClearCompletedButtonState();
         if (button == 1
                 && clearCompletedButton != null
-                && clearCompletedButton.visible
+                && clearCompletedButton.isVisible()
                 && clearCompletedButton.active
                 && clearCompletedButton.isMouseOver(mouseX, mouseY)) {
-            clearCompletedButton.onPress(new KeyEvent(0, 0, 0));
+            clearCompletedButton.onPress(new KeyEvent(0, 0, 0, false));
             return true;
         }
         if (button == 1
                 && saveButton != null
-                && saveButton.visible
+                && saveButton.isVisible()
                 && saveButton.active
                 && saveButton.isMouseOver(mouseX, mouseY)) {
-            saveButton.onPress(new KeyEvent(0, 0, 0));
+            saveButton.onPress(new KeyEvent(0, 0, 0, false));
             return true;
         }
         if (button == 1
                 && cancelButton != null
-                && cancelButton.visible
+                && cancelButton.isVisible()
                 && cancelButton.active
                 && cancelButton.isMouseOver(mouseX, mouseY)) {
-            cancelButton.onPress(new KeyEvent(0, 0, 0));
+            cancelButton.onPress(new KeyEvent(0, 0, 0, false));
             return true;
         }
         if (button == 1
                 && addSubtaskButton != null
-                && addSubtaskButton.visible
+                && addSubtaskButton.isVisible()
                 && addSubtaskButton.active
                 && addSubtaskButton.isMouseOver(mouseX, mouseY)) {
-            addSubtaskButton.onPress(new KeyEvent(0, 0, 0));
+            addSubtaskButton.onPress(new KeyEvent(0, 0, 0, false));
             return true;
         }
         boolean clickInsideVisibleDetailPanel = layoutMetrics != null
@@ -2144,7 +2144,7 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
 
         if (button == 1
                 && titleField != null
-                && titleField.visible
+                && titleField.isVisible()
                 && titleField.isMouseOver(mouseX, mouseY)
                 && (detailDraft == null || !detailDraft.titleEditing)) {
             beginDetailTitleEditing();
@@ -2705,7 +2705,7 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
      * @return 父任务上下文文案的最大可用宽度
      */
     private int resolveSelectedTaskParentContextMaxWidth() {
-        if (descField != null && descField.visible) {
+        if (descField != null && descField.isVisible()) {
             return Math.max(0, descField.getWidth());
         }
         if (layoutMetrics == null || !layoutMetrics.detailVisible) {
@@ -2785,24 +2785,24 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
             boolean titleEditing = editable && detailDraft != null && detailDraft.titleEditing;
             titleField.setEditable(titleEditing);
             titleField.active = detailVisible;
-            titleField.visible = detailVisible;
+            titleField.setVisible(detailVisible);
         }
         if (descField != null) {
             descField.active = editable;
-            descField.visible = detailVisible;
+            descField.setVisible(detailVisible);
         }
         if (tagField != null) {
             tagField.setEditable(editable);
-            tagField.visible = detailVisible;
+            tagField.setVisible(detailVisible);
         }
         if (detailCloseButton != null) {
             boolean showCloseButton = detailVisible && selectedTask != null;
-            detailCloseButton.visible = showCloseButton;
+            detailCloseButton.setVisible(showCloseButton);
             detailCloseButton.active = showCloseButton;
         }
         if (addSubtaskButton != null) {
             boolean showAddSubtask = detailVisible && shouldShowAddSubtaskButton();
-            addSubtaskButton.visible = showAddSubtask;
+            addSubtaskButton.setVisible(showAddSubtask);
             addSubtaskButton.active = showAddSubtask;
         }
     }
@@ -3175,13 +3175,13 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         }
         boolean canShowButton = canClearCompletedTasksInCurrentProject() && getCompletedTaskCountInCurrentProject() > 0;
         if (!canShowButton || taskListWidget == null) {
-            clearCompletedButton.visible = false;
+            clearCompletedButton.setVisible(false);
             clearCompletedButton.active = false;
             return;
         }
         int centerY = taskListWidget.getVisibleSectionHeaderCenterY("completed");
         if (centerY < 0) {
-            clearCompletedButton.visible = false;
+            clearCompletedButton.setVisible(false);
             clearCompletedButton.active = false;
             return;
         }
@@ -3189,7 +3189,7 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         int buttonHeight = clearCompletedButton.getHeight();
         clearCompletedButton.setX(Math.max(0, taskListWidget.getContentRightX() - buttonWidth));
         clearCompletedButton.setY(centerY - buttonHeight / 2);
-        clearCompletedButton.visible = true;
+        clearCompletedButton.setVisible(true);
         clearCompletedButton.active = !taskSaveInFlight;
     }
 
@@ -3208,13 +3208,13 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         boolean showAssignButtons = viewMode != ViewMode.PERSONAL;
         boolean detailVisible = layoutMetrics == null ? selectedTask != null : layoutMetrics.detailVisible;
         if (claimButton != null) {
-            claimButton.visible = detailVisible && showAssignButtons;
+            claimButton.setVisible(detailVisible && showAssignButtons);
             boolean canClaim = hasSelection
                     && PermissionCenter.canPerform(Operation.CLAIM_TASK, role, context);
             claimButton.active = detailVisible && showAssignButtons && canClaim;
         }
         if (abandonButton != null) {
-            abandonButton.visible = detailVisible && showAssignButtons;
+            abandonButton.setVisible(detailVisible && showAssignButtons);
             boolean canAbandon = hasSelection
                     && PermissionCenter.canPerform(Operation.ABANDON_TASK, role, context);
             abandonButton.active = detailVisible && showAssignButtons && canAbandon;
@@ -3222,12 +3222,12 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         if (assignOthersButton != null) {
             boolean showAssignOthers = showAssignButtons
                     && PermissionCenter.canPerform(Operation.ASSIGN_OTHERS, role, context);
-            assignOthersButton.visible = detailVisible && showAssignOthers;
+            assignOthersButton.setVisible(detailVisible && showAssignOthers);
             assignOthersButton.active = detailVisible && showAssignOthers && hasSelection;
         }
         if (addSubtaskButton != null) {
             boolean showAddSubtask = detailVisible && shouldShowAddSubtaskButton();
-            addSubtaskButton.visible = showAddSubtask;
+            addSubtaskButton.setVisible(showAddSubtask);
             addSubtaskButton.active = showAddSubtask && canAddSubtaskToSelectedParent();
         }
         if (saveButton != null) {
@@ -4473,9 +4473,9 @@ public class TodoScreen extends Screen implements ProjectManager.ProjectChangeLi
         );
         editProjectBtn.active = actionState.editActive;
         editProjectBtn.setMessage(Component.translatable(actionState.editMessageKey));
-        deleteProjectBtn.visible = actionState.deleteVisible;
+        deleteProjectBtn.setVisible(actionState.deleteVisible);
         deleteProjectBtn.active = actionState.deleteActive;
-        applyJoinProjectBtn.visible = actionState.joinVisible;
+        applyJoinProjectBtn.setVisible(actionState.joinVisible);
         applyJoinProjectBtn.active = actionState.joinActive;
         boolean sidebarVisible = layoutMetrics == null || layoutMetrics.sidebarVisible;
         TodoScreenProjectActionSupport.applySidebarVisibility(

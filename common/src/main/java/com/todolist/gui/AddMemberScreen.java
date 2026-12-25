@@ -134,7 +134,7 @@ public class AddMemberScreen extends Screen {
                 }
             }).bounds(dialogLayout.dialogX(), btnY, dialogLayout.dialogWidth(), 20).build();
             btn.active = false;
-            btn.visible = false;
+            btn.setVisible(false);
             this.addRenderableWidget(btn);
             playerButtons[i] = btn;
         }
@@ -248,12 +248,12 @@ public class AddMemberScreen extends Screen {
             Button btn = playerButtons[i];
             net.minecraft.client.multiplayer.PlayerInfo entry = getPlayerForRow(i);
             if (entry == null) {
-                btn.visible = false;
+                btn.setVisible(false);
                 btn.active = false;
                 btn.setMessage(Component.empty());
             } else {
                 String name = entry.getProfile().name();
-                btn.visible = true;
+                btn.setVisible(true);
                 btn.active = true;
                 btn.setMessage(Component.nullToEmpty(name));
             }
@@ -312,7 +312,7 @@ public class AddMemberScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
@@ -320,13 +320,16 @@ public class AddMemberScreen extends Screen {
      * 渲染新增成员弹窗标题和搜索标签。
      */
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, ModConfig.getInstance().getBackgroundColor());
         context.text(font, title, listX, 10, 0xFFFFFFFF, false);
         context.text(font, Component.translatable("gui.todolist.label.member_name"),
                 listX, searchField.getY() - 10, 0xFFAAAAAA, false);
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 
 

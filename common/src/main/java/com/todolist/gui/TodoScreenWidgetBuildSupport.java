@@ -197,7 +197,7 @@ final class TodoScreenWidgetBuildSupport {
         int overlayToggleWidth = layoutMetrics.sidebarOverlay ? 56 : 0;
         Button sidebarToggleButton = Button.builder(Component.translatable("gui.todolist.project.sidebar"), b -> onSidebarToggleClick.run())
                 .bounds(contentControlX, topBarY, overlayToggleWidth, topBarHeight).build();
-        sidebarToggleButton.visible = layoutMetrics.sidebarOverlay;
+        sidebarToggleButton.setVisible(layoutMetrics.sidebarOverlay);
         sidebarToggleButton.active = layoutMetrics.sidebarOverlay;
 
         int configButtonWidth = Math.max(44, Math.min(64, font.width(Component.translatable("gui.todolist.config.title")) + 10));
@@ -455,7 +455,7 @@ final class TodoScreenWidgetBuildSupport {
         Button addSubtaskButton = Button.builder(Component.translatable("gui.todolist.subtask.add"), b -> onAddSubtaskClick.run())
                 .bounds(assignsX, detailActionTop, rightFieldWidth, assignButtonHeight)
                 .build();
-        addSubtaskButton.visible = showAddSubtaskButton;
+        addSubtaskButton.setVisible(showAddSubtaskButton);
         addSubtaskButton.active = showAddSubtaskButton;
         int detailFieldsTop = showAddSubtaskButton
                 ? detailActionTop + assignButtonHeight + rightSectionGap

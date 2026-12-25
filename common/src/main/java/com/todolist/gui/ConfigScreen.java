@@ -360,16 +360,16 @@ public class ConfigScreen extends Screen {
      * 渲染经典配置表单和 HUD 预览区域。
      *
      * @param context 绘制上下文
-     * @param mouseX 鼠标 X 坐标
-     * @param mouseY 鼠标 Y 坐标
-     * @param delta 帧间插值
      */
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         // v1_21_6 覆盖：1.21.6 起 Screen.renderWithTooltip 框架层默认实现已先渲染
         // renderBackground（含模糊背景），此处再手动调用会触发第二次 blur，
         // 抛出 "Can only blur once per frame"，故省略该调用。
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
 
         int guiWidth = clampInt(this.width - 40, 360, 560);
         int x = (this.width - guiWidth) / 2;
@@ -809,7 +809,7 @@ public class ConfigScreen extends Screen {
      * @param textHeight 文本高度
      */
     private void drawLabelForWidget(GuiGraphicsExtractor context, Component label, AbstractWidget widget, int textHeight) {
-        if (widget == null || !widget.visible) {
+        if (widget == null || !widget.isVisible()) {
             return;
         }
         int labelY = widget.getY() + (widget.getHeight() - textHeight) / 2;

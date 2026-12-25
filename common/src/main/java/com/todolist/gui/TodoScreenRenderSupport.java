@@ -109,7 +109,7 @@ final class TodoScreenRenderSupport {
         }
         float scale = 1.0F;
         int startX = layoutMetrics.contentBounds.x + TodoScreenUiMetricsSupport.getContentControlInset(responsiveTier);
-        if (sidebarToggleButton != null && sidebarToggleButton.visible) {
+        if (sidebarToggleButton != null && sidebarToggleButton.isVisible()) {
             startX = sidebarToggleButton.getX() + sidebarToggleButton.getWidth()
                     + TodoScreenUiMetricsSupport.getContentActionGap(responsiveTier);
         }

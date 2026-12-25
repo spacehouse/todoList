@@ -1298,7 +1298,7 @@ public final class CommandBootstrapIntegrationTestMain {
          * 构造方法仅用于满足编译要求，运行时通过 Unsafe 绕过。
          */
         private TestMinecraftServer() {
-            super(null, null, null, null, java.util.Optional.empty(), Proxy.NO_PROXY, null, null, null, false, null);
+            super(null, null, null, null, java.util.Optional.empty(), Proxy.NO_PROXY, null, null, null, false, null, 0L);
             throw new UnsupportedOperationException("请通过 createServer 创建测试服务端");
         }
 

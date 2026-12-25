@@ -556,8 +556,6 @@ public class MaterialListScreen extends Screen {
     /**
      * 命中测试：返回鼠标所在的物品格子。
      *
-     * @param mouseX    鼠标 X
-     * @param mouseY    鼠标 Y
      * @param iconOnly  为 true 时只命中图标区域
      * @return 命中的物品格子；未命中时返回 null
      */
@@ -576,8 +574,6 @@ public class MaterialListScreen extends Screen {
     /**
      * 命中测试：返回鼠标所在的功能方块格子。
      *
-     * @param mouseX 鼠标 X
-     * @param mouseY 鼠标 Y
      * @return 命中的功能方块格子；未命中时返回 null
      */
     private MaterialPreviewLayout.StationCell findStationCell(double mouseX, double mouseY) {
@@ -594,8 +590,6 @@ public class MaterialListScreen extends Screen {
     /**
      * 判断点是否落在树区域内。
      *
-     * @param mouseX 鼠标 X
-     * @param mouseY 鼠标 Y
      * @return 落在树区域时返回 true
      */
     private boolean insideTree(double mouseX, double mouseY) {
@@ -830,11 +824,14 @@ public class MaterialListScreen extends Screen {
      * 渲染面板、横向配方树、悬浮提示与候选材料弹出列表。
      */
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, com.todolist.config.ModConfig.getInstance().getBackgroundColor());
         int x = panelLeft;
         int y = panelTop;
@@ -859,7 +856,7 @@ public class MaterialListScreen extends Screen {
         }
 
         renderTree(context, mouseX, mouseY);
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
         renderSummary(context, x, y, w, h);
         // 先把树上已提交的绘制刷出去，再画浮层，尽量让浮层落在最上层
         com.todolist.compat.GuiGraphicsCompat.flush(context);

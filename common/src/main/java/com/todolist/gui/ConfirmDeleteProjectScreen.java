@@ -62,17 +62,17 @@ public class ConfirmDeleteProjectScreen extends Screen {
      * 渲染删除确认弹窗的背景、标题与提示文案。
      *
      * @param context 绘制上下文
-     * @param mouseX 鼠标 X 坐标
-     * @param mouseY 鼠标 Y 坐标
-     * @param delta 帧间隔
      */
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
         // Background is drawn manually in render to keep cross-loader consistency.
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, ModConfig.getInstance().getBackgroundColor());
 
         int w = Math.max(220, Math.min(360, width - 20));
@@ -86,6 +86,6 @@ public class ConfirmDeleteProjectScreen extends Screen {
         context.text(font, title, x + 10, y + 10, 0xFFFFFFFF, false);
         context.textWithWordWrap(font, message, x + 10, y + 35, w - 20, 0xFFDDDDDD);
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 }

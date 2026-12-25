@@ -311,12 +311,12 @@ public final class MaterialListScreenTestMain {
         deepScreen.clickItemBodyForTest("test:b");
         deepScreen.clickItemBodyForTest("test:c");
 
-        deepScreen.keyPressed(new net.minecraft.client.input.KeyEvent(InputConstants.KEY_LSHIFT, 1073742049, 1));
+        deepScreen.keyPressed(new net.minecraft.client.input.KeyEvent(InputConstants.KEY_LSHIFT, 1073742049, 1, false));
         GuiTestSupport.assertTrue(deepScreen.mouseScrolled(EMPTY_POINT_X, EMPTY_POINT_Y, 0, -1),
                 "按住 Shift 时滚轮应被界面消费");
         int afterShiftWheel = deepScreen.getScrollXForTest();
         GuiTestSupport.assertTrue(afterShiftWheel > 0, "按住 Shift 时滚轮应改为横向滚动");
-        deepScreen.keyReleased(new net.minecraft.client.input.KeyEvent(InputConstants.KEY_LSHIFT, 1073742049, 0));
+        deepScreen.keyReleased(new net.minecraft.client.input.KeyEvent(InputConstants.KEY_LSHIFT, 1073742049, 0, false));
 
         deepScreen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(EMPTY_POINT_X, EMPTY_POINT_Y, new net.minecraft.client.input.MouseButtonInfo(1, 0)), false);
         deepScreen.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(EMPTY_POINT_X - 40, EMPTY_POINT_Y, new net.minecraft.client.input.MouseButtonInfo(1, 0)), -40, 0);

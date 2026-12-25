@@ -27,9 +27,9 @@ final class TodoScreenHitTestSupport {
         if (projectSearchField != null && projectSearchField.isMouseOver(mouseX, mouseY)) return true;
         if (quickAddField != null && quickAddField.isMouseOver(mouseX, mouseY)) return true;
         if (quickAddMarkerHit) return true;
-        if (titleField != null && titleField.visible && titleField.isMouseOver(mouseX, mouseY)) return true;
-        if (descField != null && descField.visible && descField.isMouseOver(mouseX, mouseY)) return true;
-        return tagField != null && tagField.visible && tagField.isMouseOver(mouseX, mouseY);
+        if (titleField != null && titleField.isVisible() && titleField.isMouseOver(mouseX, mouseY)) return true;
+        if (descField != null && descField.isVisible() && descField.isMouseOver(mouseX, mouseY)) return true;
+        return tagField != null && tagField.isVisible() && tagField.isMouseOver(mouseX, mouseY);
     }
 
     static boolean isClickInEditArea(double mouseX,
@@ -63,14 +63,14 @@ final class TodoScreenHitTestSupport {
         )) {
             return true;
         }
-        if (quickAddItemButton != null && quickAddItemButton.visible && quickAddItemButton.isMouseOver(mouseX, mouseY)) return true;
-        if (quickAddTriggerButton != null && quickAddTriggerButton.visible && quickAddTriggerButton.isMouseOver(mouseX, mouseY)) return true;
-        if (quickAddMaterialButton != null && quickAddMaterialButton.visible && quickAddMaterialButton.isMouseOver(mouseX, mouseY)) return true;
-        if (detailCloseButton != null && detailCloseButton.visible && detailCloseButton.isMouseOver(mouseX, mouseY)) return true;
-        if (addSubtaskButton != null && addSubtaskButton.visible && addSubtaskButton.isMouseOver(mouseX, mouseY)) return true;
-        if (claimButton != null && claimButton.visible && claimButton.isMouseOver(mouseX, mouseY)) return true;
-        if (abandonButton != null && abandonButton.visible && abandonButton.isMouseOver(mouseX, mouseY)) return true;
-        if (assignOthersButton != null && assignOthersButton.visible && assignOthersButton.isMouseOver(mouseX, mouseY)) return true;
+        if (quickAddItemButton != null && quickAddItemButton.isVisible() && quickAddItemButton.isMouseOver(mouseX, mouseY)) return true;
+        if (quickAddTriggerButton != null && quickAddTriggerButton.isVisible() && quickAddTriggerButton.isMouseOver(mouseX, mouseY)) return true;
+        if (quickAddMaterialButton != null && quickAddMaterialButton.isVisible() && quickAddMaterialButton.isMouseOver(mouseX, mouseY)) return true;
+        if (detailCloseButton != null && detailCloseButton.isVisible() && detailCloseButton.isMouseOver(mouseX, mouseY)) return true;
+        if (addSubtaskButton != null && addSubtaskButton.isVisible() && addSubtaskButton.isMouseOver(mouseX, mouseY)) return true;
+        if (claimButton != null && claimButton.isVisible() && claimButton.isMouseOver(mouseX, mouseY)) return true;
+        if (abandonButton != null && abandonButton.isVisible() && abandonButton.isMouseOver(mouseX, mouseY)) return true;
+        if (assignOthersButton != null && assignOthersButton.isVisible() && assignOthersButton.isMouseOver(mouseX, mouseY)) return true;
         return contextMenuHit;
     }
 }
