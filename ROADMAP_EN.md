@@ -1,11 +1,11 @@
 # Roadmap
 
-This roadmap now focuses only on work that is still planned after the `1.4.3` release.
+This roadmap now focuses only on work that is still planned after the `1.4.4` release.
 
 The following items are already delivered in the `1.4.0` baseline and are no longer tracked here as future roadmap items:
 
 - Core command-system coverage
-- H2 storage, TCP external access, and H2 maintenance commands
+- H2 storage and maintenance commands (TCP external access was removed in 1.4.2)
 - One-click cleanup for completed tasks in the GUI
 - GUI editing auto-save toggle
 
@@ -23,6 +23,13 @@ The following items are already delivered in the `1.4.0` baseline and are no lon
 - Item markup in task titles (`[item:<id>]` icons) and the `/todo selftest` server self-test command
 - Complete H2 TCP removal (external inspection via backup copies) and trigger-data reliability fixes
 - H2 engine repackaged as Jar-in-Jar; HUD defaults adjusted (12 pending entries, current-project source)
+
+## 1.4.4 Delivered Baseline
+
+- Task batch import (JSON format v1) and team-project import (format v2): `/todo import` command and task-import network channels (experimental)
+- Trigger targets support item tags and NBT / component variants (experimental; collect and craft triggers)
+- Storage pipeline converged to H2-only (remaining NBT file storage removed; legacy NBT data migrates automatically on first access)
+- `/todo selftest` expanded to 18 server-side scenarios
 
 ## Phase 4: Gamification
 
