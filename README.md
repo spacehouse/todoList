@@ -6,14 +6,16 @@ A simple and practical todo list mod for Minecraft, built for single-player, LAN
 
 ## Features / 功能
 
-### v1.4.3 Capability Overview / 1.4.3 版本能力概览
+### v1.4.4 Capability Overview / 1.4.4 版本能力概览
 - Task triggers: auto-complete tasks via five in-game event types (collect / kill / break / craft / advancement), with a GUI trigger editor (add / edit from the task right-click menu) and real-time progress in lists and HUD / 任务触发器：支持收集物品、击杀实体、破坏方块、合成物品、达成进度五类事件自动完成任务，任务右键菜单即可添加 / 编辑触发器，进度实时显示
 - Material reverse-derivation (experimental): derive all required materials from a target item and generate collect tasks in one click, with a recipe-tree preview / 材料反推（实验性）：从目标物品反推全部所需材料并一键生成收集任务，支持配方树预览
 - Item markup in task titles: `[item:<id>]` renders the matching item icon in lists and HUD / 任务标题物品标记：标题支持 `[item:物品ID]` 语法并显示对应物品图标
+- Task import (experimental): import JSON task trees with `/todo import <file> [project]` (format v1 for personal tasks, format v2 adds team-project scope); task-import network channels let add-ons such as JEI/EMI push task trees in one click / 任务导入（实验性）：支持通过 `/todo import <文件> [项目]` 导入 JSON 任务树（格式 v1 面向个人任务，格式 v2 支持团队项目作用域）；任务导入网络通道可供 JEI/EMI 等附属模组一键推送任务树
+- Trigger target tags & variants (experimental): targets follow `/give` syntax and support item tags (e.g. `#minecraft:planks`) and NBT/component variants (e.g. potions, enchanted books, subset matching) for collect and craft triggers / 触发器目标标签与变体（实验性）：目标沿用 `/give` 语法，支持物品标签（如 `#minecraft:planks`）与带 NBT / 组件的物品变体（如药水、附魔书，按子集匹配），覆盖收集与合成触发器
 - In-game GUI task management: create, edit, delete, complete, search, filter, drag-sort unfinished tasks, clean completed tasks per project, and optionally auto-save detail edits / 游戏内 GUI 任务管理：支持创建、编辑、删除、完成、搜索、筛选、拖拽排序未完成任务、按项目一键清理已完成项，并可按需开启详情自动保存
 - Personal and team projects: switch between personal and team workspaces, search projects with hints, manage members, and organize tasks by project / 个人与团队项目：支持在个人与团队工作区之间切换，提供项目搜索提示、成员管理能力，并按项目维度组织任务
 - Expanded command system: `/todo` covers task, project, HUD, join, admin, and H2 maintenance operations for both gameplay and server workflows / 命令系统增强：`/todo` 已覆盖任务、项目、HUD、加入审批、管理项与 H2 运维操作，兼顾日常使用与服主管理
-- H2 storage backend: supports NBT-to-H2 migration, SQL-backed query optimization, online backup, health checks, backup-based external inspection, and maintenance commands / H2 存储后端：支持 NBT 到 H2 迁移、SQL 查询优化、在线备份、健康检查、基于备份副本的外部排查与维护命令
+- H2 storage backend: unified embedded H2 as the only backend (legacy NBT data migrates automatically on first access), SQL-backed query optimization, online backup, health checks, backup-based external inspection, and maintenance commands / H2 存储后端：统一为内嵌 H2 单后端（旧 NBT 数据首次访问自动迁移），支持 SQL 查询优化、在线备份、健康检查、基于备份副本的外部排查与维护命令
 - HUD display and config: configurable HUD list with synchronized priority colors, hidden-count summary, view sync, and current-project source selection / HUD 显示与配置：可配置 HUD 列表，并同步优先级色块、隐藏数量提示、视图状态及项目来源
 - Safer persistence and recovery: tasks, projects, player project state, and config files use backup-aware persistence with safer recovery paths / 更安全的持久化与恢复：任务、项目、玩家项目状态与配置文件已统一使用带备份与恢复保护的持久化链路
 
@@ -106,6 +108,8 @@ More details / 更多说明：
 - Task commands support listing, pagination, quick add, done, remove, assign, claim, abandon, and batch cleanup / 任务命令支持列表查询、分页、快速新增、完成、删除、指派、领取、放弃与批量清理
 - Project commands support create, remove, select, star, rename, and member management / 项目命令支持创建、删除、选择、星标、重命名与成员管理
 - H2 commands support status, backup, health checks, and database reload / H2 命令支持状态检查、在线备份、健康检查与数据库重载
+- Task import supports `/todo import <file> [project]` with JSON format v1/v2 (personal and team scope) / 任务导入命令支持 `/todo import <文件> [项目]`，覆盖 JSON 格式 v1/v2（个人与团队作用域）
+- Admin commands include `/todo selftest` (18 scenarios) for quick post-upgrade verification / 管理命令提供 `/todo selftest`（18 个场景），便于升级后快速验证
 
 ## Permission System / 权限系统
 
@@ -134,10 +138,10 @@ To build for a specific Minecraft version on the 1.20.x branch, use `.\build-loc
 
 ### Release / 发布
 
-- Releases are triggered by pushing a Git tag that matches the mod version, for example `v1.4.2` / 发布通过推送与模组版本一致的 Git 标签触发，例如 `v1.4.2`
-- One tag builds and publishes all supported Minecraft versions (1.20.1 ~ 1.20.6) defined in `gradle/version-matrix.properties` / 一个标签会构建并发布 `gradle/version-matrix.properties` 中定义的全部受支持 Minecraft 版本（1.20.1 ~ 1.20.6）
-- Artifacts go to GitHub Releases, CurseForge, and Modrinth; each (Minecraft version × loader) JAR is a separate platform version, e.g. `1.4.2-mc1.20.3-forge` / 产物会发布到 GitHub Releases、CurseForge 与 Modrinth，每个（Minecraft 版本 × 加载器）的 JAR 都是平台上的独立版本，例如 `1.4.2-mc1.20.3-forge`
-- To cut a release: bump `mod_version` in `gradle.properties`, add a matching `## [version]` section to `CHANGELOG.md` (used as the release notes), then push the tag `v{mod_version}` / 发版步骤：更新 `gradle.properties` 中的 `mod_version`，在 `CHANGELOG.md` 添加对应的 `## [版本]` 章节（作为发布说明），然后推送 `v{mod_version}` 标签
+- Releases are triggered by pushing a tag in the form `v{mod_version}-mc{version list}`, for example `v1.4.4-mc1.20.2-1.20.3-1.20.4-1.20.5-1.20.6` (the `1.20.1` baseline is published from the `1.20.1` branch) / 发布通过推送 `v{模组版本}-mc{版本清单}` 形式的标签触发，例如 `v1.4.4-mc1.20.2-1.20.3-1.20.4-1.20.5-1.20.6`（`1.20.1` 基线由 `1.20.1` 分支发布）
+- One tag builds and publishes every listed Minecraft version defined in `gradle/version-matrix.properties` / 一个标签会构建并发布标签中列出的 `gradle/version-matrix.properties` 受支持版本
+- Artifacts go to GitHub Releases, CurseForge, and Modrinth; each (Minecraft version × loader) JAR is a separate platform version, e.g. `1.4.4-mc1.20.3-forge` / 产物会发布到 GitHub Releases、CurseForge 与 Modrinth，每个（Minecraft 版本 × 加载器）的 JAR 都是平台上的独立版本，例如 `1.4.4-mc1.20.3-forge`
+- To cut a release: bump `mod_version` in `gradle.properties`, add a matching `## [version]` section to `CHANGELOG.md` (used as the release notes), then push the tag `v{mod_version}-mc{version list}` / 发版步骤：更新 `gradle.properties` 中的 `mod_version`，在 `CHANGELOG.md` 添加对应的 `## [版本]` 章节（作为发布说明），然后推送 `v{mod_version}-mc{版本清单}` 标签
 
 ## Roadmap / 路线图
 
