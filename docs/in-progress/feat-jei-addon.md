@@ -366,3 +366,27 @@ HUD「收集 箱子×10 0/10 → 收集 诡异木板×80 0/80」+ 聊天一行�
 网络环境记录：`maven.neoforged.net` 存在 DNS 污染（连接超时会中断整条 Gradle 解析），附属仓库列表已做内容过滤（blamejared 提前 + 平台仓库排除 loom 本地组）；26.x 三线 JEI 按钮 API 已下载 `-common-api` jar javap 实证（此前 ROADMAP 附录 A 为发布日期推断）。
 
 实机验证未做（口径对齐主模组八分支同步轮＝构建验证）；各线实例已具备（1.21.1 三平台、其余线双平台），实机排期待定。附属侧 as-built 细节见 `dev/jei-for-todolist/docs/in-progress/feat-jei-addon.md` §12。
+
+### 14.1 五线实机核心冒烟（2026-12-26，11/11 PASS）
+
+附属五分支实机验证完成（Quick Play 单机核心冒烟：直启 + 悬停+R + 数字键/滚轮/点击 + 导入包回执与落库断言），证据 `dev/smoke-reports/20261226-addon-multiline-verify/`（逐轮截图、log-hits、README 含完整差异记录）：
+
+- **1.21.1**：Fabric PASS、Forge PASS（首把遇 Forge 52.1.10 开局 `LootModifierManager` 竞态崩——Forge 自身 bug 与附属无关，重试通过）、NeoForge PASS（实例经用户升级至 NeoForge 21.1.268 后于同日补跑；此前在 21.1.220 上的失败尝试反向实证了 `neoforge.mods.toml [[mixins]]` 真实生效——崩溃堆栈可见附属 mixin）。
+- **1.21.11 / 26.1.2 / 26.2 / 26.3**：Fabric + NeoForge 双平台全 PASS（26.1.x 跑 26.1.2 代表档；26.3 为 SDL 输入世代，`InputConstants.shortcutKey()` 域的数字键与滚轮移植实机生效）。
+- 每轮落库证据：`imported 2 personal tasks (1 subtasks)`（礼盒箱父目标 + `#minecraft:planks` tag 子目标）+ `Task import result: success=true`。
+
+实机发现并已修复（各分支已提交）：① 附属 1.21.1 分支 JEI 下限低于 getTagKey 引入版本（19.52）——中间版本 JEI 点击即崩，元数据提限；② Fabric Loader 不认 Maven 区间写法 `[x,)` 与 JEI 四段版本号的比较（26.x 线模组解析直接失败）——三分支 `jei_dependency` 改 `>=` 写法；③ 附属驱动层适配：SDL 世代 `keybd_event` 注入失效需走 `PostMessage`/`mouse_event`、12 月圣诞礼盒箱子渲染干扰按钮像素扫描、NeoForge 线主模组 HUD 大面板遮挡 JEI 列表时需临时 `enableHud=false`。
+
+26.1 / 26.1.1 Fabric 抽查（2026-12-26）＝环境不可行：JEI 29.54 依赖栈断在 mezz_config（全部版本精确锁 minecraft 26.1.2、blamejared 无 26.1/26.1.1 构件；Modrinth game_versions 声称覆盖与真实依赖链矛盾）——这两版本上附属因 JEI 缺席静默不激活，无害，实例已回滚。其余未覆盖：专用服 / 无主模组兜底 / 局域网客机（沿用 1.20.1 验收梯度）。本轮网络环境记录：blamejared 间歇极慢且下载任务曾两次被中止（Forge jar 截断损坏，从 Modrinth CDN 重下解决）；`maven.neoforged.net` DNS 污染导致 1.21.1-NeoForge 实例 loader 升级被阻（待用户处理）。
+
+### 14.2 26.4 线：附属移植 + 实机（2026-12-26，4/4 PASS）
+
+主模组 `26.4.x` 分支适配 MC 26.4 / 26.4.1（680431f）后，附属同日完成移植与实机验证（分支 `dev/jei-for-todolist` `26.4.x`，自 26.3 切出）：
+
+- **源码零改动**：26.4.1 merged jar javap 实证 vanilla API 与 26.3 全对齐（`keyPress(long,int,KeyEvent)` / `onScroll(JDD)V` / `Gui.toastManager()` / `getComponentsPatch().split()` / `Identifier` / `InputConstants` SDL 常量同值）；JEI 32.5.0.18 附属用到的全部 API 签名兼容。
+- **JEI 26.4 线渠道变化**：不再发布 blamejared maven（pom/jar 404），附属编译期改本地 jar 供给（`jei_devlibs` / `-Pjei_api_jar`，同 `todolist_devlibs` 范式）；JEI 与 mezz_config 的 minecraft 依赖均为范围 pin `>=26.4 <26.5`（26.1 时代的精确锁问题已由上游修复），双档通用。
+- **构建**：26.4 / 26.4.1 双档 `:common:check` 7/7 + Fabric / NeoForge build 全绿（loom 1.17.495）。
+- **实机**：26.4 / 26.4.1 × Fabric / NeoForge 四轮核心冒烟全 PASS（`imported 2 personal tasks` + `success=true`，含 `#minecraft:planks` tag 子目标），证据 `dev/smoke-reports/20261226-addon-264-verify/`。
+- 过程坑：实例根目录部署的 jar 不被游戏加载（核对 `Loading N mods` 清单可发现）；SDL 世代 R 需走 `PostMessage`（`keybd_event` 失效）；JEI 列表行位置按截图标定。
+
+未覆盖：专用服 / 无主模组兜底 / 局域网客机（沿用验收梯度）。
