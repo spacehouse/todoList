@@ -6,15 +6,17 @@ A simple and powerful todo list mod for Minecraft, supporting both single-player
 
 ## 🌟 Features / 功能
 
-### v1.4.3 Capability Overview / 1.4.3 版本能力概览
+### v1.4.4 Capability Overview / 1.4.4 版本能力概览
 - ✅ Task triggers: auto-complete tasks via five in-game event types (collect / kill / break / craft / advancement), with a GUI trigger editor (add / edit from the task right-click menu) and real-time progress in lists and HUD / 任务触发器：支持收集物品、击杀实体、破坏方块、合成物品、达成进度五类事件自动完成任务，任务右键菜单即可添加 / 编辑触发器，进度实时显示
 - ✅ Material reverse-derivation (experimental): derive all required materials from a target item and generate collect tasks in one click, with a recipe-tree preview / 材料反推（实验性）：从目标物品反推全部所需材料并一键生成收集任务，支持配方树预览
 - ✅ Item markup in task titles: `[item:<id>]` renders the matching item icon in lists and HUD / 任务标题物品标记：标题支持 `[item:物品ID]` 语法并显示对应物品图标
+- ✅ Task import (experimental): import JSON task trees with `/todo import <file> [project]` (format v1 for personal tasks, format v2 adds team-project scope); task-import network channels let add-ons such as JEI/EMI push task trees in one click / 任务导入（实验性）：支持通过 `/todo import <文件> [项目]` 导入 JSON 任务树（格式 v1 面向个人任务，格式 v2 支持团队项目作用域）；任务导入网络通道可供 JEI/EMI 等附属模组一键推送任务树
+- ✅ Trigger target tags & variants (experimental): targets follow `/give` syntax and support item tags (e.g. `#minecraft:planks`) and NBT/component variants (e.g. potions, enchanted books, subset matching) for collect and craft triggers / 触发器目标标签与变体（实验性）：目标沿用 `/give` 语法，支持物品标签（如 `#minecraft:planks`）与带 NBT / 组件的物品变体（如药水、附魔书，按子集匹配），覆盖收集与合成触发器
 - ✅ Minecraft 1.21.1 multi-loader support (Fabric / Forge / NeoForge), client & server / Minecraft 1.21.1 多加载器支持（Fabric / Forge / NeoForge），覆盖客户端与服务端
 - ✅ In-game GUI task management: CRUD, priority, tags, filter & search, drag-sort unfinished tasks, current-project completed-task cleanup, and optional detail auto-save / 游戏内 GUI 任务管理：支持增删改查、优先级、标签、筛选搜索、未完成任务拖拽排序、当前项目一键清理已完成项，以及可选的详情自动保存
 - ✅ Personal and team projects: project hints, member management, join approval, and all-player team mode / 个人与团队项目：支持项目提示、成员管理、加入审批，以及可选的团队全服任务模式
 - ✅ Expanded command system: `/todo` covers tasks, projects, HUD, join flow, admin operations, and H2 maintenance / 命令系统增强：`/todo` 已覆盖任务、项目、HUD、加入流程、管理操作与 H2 运维入口
-- ✅ H2 storage backend: NBT/H2 switching, migration, SQL-backed query optimization, online backup, health checks, and backup-based external inspection / H2 存储后端：支持强制 H2 与旧数据自动迁移、SQL 查询优化、在线备份、健康检查与基于备份副本的外部排查
+- ✅ H2 storage backend: unified H2-only storage with automatic legacy NBT migration, SQL-backed query optimization, online backup, health checks, and backup-based external inspection / H2 存储后端：统一为 H2 单后端，支持旧数据自动迁移、SQL 查询优化、在线备份、健康检查与基于备份副本的外部排查
 - ✅ HUD improvements: expand/collapse, visibility toggle, synchronized priority colors, hidden-count summary, and current-view sync / HUD 增强：支持展开/收起、显示切换、优先级色块、隐藏数量摘要与当前视图同步
 - ✅ Safer persistence and recovery: backup-aware persistence for tasks, projects, player project state, and config data / 更安全的持久化与恢复：任务、项目、玩家项目状态与配置文件统一使用带备份保护的持久化链路
 
@@ -127,13 +129,15 @@ More details / 更多说明：
 - Tasks, projects, player project state, and config files now use safer temp-write plus backup recovery flow. / 任务、项目、玩家项目状态和配置文件现在使用更安全的临时写入加备份恢复流程。
 - When a main data file is corrupted, the mod can attempt to recover from the latest backup automatically. / 当主数据文件损坏时，模组会自动尝试从最近一次备份恢复。
 - Local singleplayer personal-task files now keep local and player-specific copies in sync to reduce accidental rollback-like restores. / 本地单人个人任务文件会同步维护本地与玩家副本，减少类似意外回滚的问题。
-- The storage backend can switch between `NBT` and `H2`; H2 mode adds migration, TCP access, backup, health checks, and external tooling support. / 底层存储可在 `NBT` 与 `H2` 间切换；H2 模式额外提供迁移、TCP 访问、备份、健康检查与外部工具支持。
+- The mod uses an embedded H2 database as its only storage backend; legacy NBT data migrates automatically on first access, and external inspection goes through the backup-copy route. / 底层存储统一为内嵌 H2 单后端；旧 NBT 数据首次访问时自动迁移，外部排查走备份副本路线。
 
 ### Commands / 命令
 - `/todo` is the main command entry, with `/todolist` kept as an alias. / `/todo` 是主命令入口，`/todolist` 仍保留为别名。
 - Task commands support listing, pagination, quick add, done, remove, assign, claim, abandon, and batch cleanup. / 任务命令支持列表查询、分页、快速新增、完成、删除、指派、领取、放弃与批量清理。
 - Project commands support create, remove, select, star, rename, and member management. / 项目命令支持创建、删除、选择、星标、重命名与成员管理。
-- H2 commands support status, backup, health checks, TCP restart, database reload, and password reset. / H2 命令支持状态检查、在线备份、健康检查、TCP 重启、数据库重载与密码重置。
+- H2 commands support status, backup, health checks, and database reload. / H2 命令支持状态检查、在线备份、健康检查与数据库重载。
+- Task import supports `/todo import <file> [project]` with JSON format v1/v2 (personal and team scope). / 任务导入命令支持 `/todo import <文件> [项目]`，覆盖 JSON 格式 v1/v2（个人与团队作用域）。
+- Admin commands include `/todo selftest` (18 scenarios) for quick post-upgrade verification. / 管理命令提供 `/todo selftest`（18 个场景），便于升级后快速验证。
 
 
 ## 🛡️ Permission System / 权限系统
@@ -198,8 +202,8 @@ cd todoList
 
 ### Release / 发布
 
-- Releases are published by pushing a Git tag that starts with `v`, for example `v1.4.1`. / 发布通过推送以 `v` 开头的 Git 标签触发，例如 `v1.4.1`
-- Release names include the Minecraft version suffix, for example `TodoList-v1.4.1-mc1.21.1-release`. / 发布名称会带上 Minecraft 版本后缀，例如 `TodoList-v1.4.1-mc1.21.1-release`
+- Releases are published by pushing a Git tag that starts with `v`, for example `v1.4.4-mc1.21.1`. / 发布通过推送以 `v` 开头的 Git 标签触发，例如 `v1.4.4-mc1.21.1`
+- Release names include the Minecraft version suffix, for example `TodoList-v1.4.4-mc1.21.1-release`. / 发布名称会带上 Minecraft 版本后缀，例如 `TodoList-v1.4.4-mc1.21.1-release`
 - The release workflow extracts notes from `CHANGELOG.md` based on the tag version. / 发布工作流会根据标签版本从 `CHANGELOG.md` 提取发布说明
 
 ### Project Structure / 项目结构
