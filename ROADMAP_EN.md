@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap now focuses on work that is still planned after the `1.4.3` release, while keeping the multi-loader maintenance context for the `1.21.1` branch.
+This roadmap now focuses on work that is still planned after the `1.4.4` release, while keeping the multi-loader maintenance context for the `1.21.1` branch.
 
 ## 1.4.0 Delivered Baseline
 
@@ -16,6 +16,14 @@ This roadmap now focuses on work that is still planned after the `1.4.3` release
 - Item markup in task titles (`[item:<id>]` icons) and the `/todo selftest` server self-test command
 - Complete H2 TCP removal (external inspection via backup copies) and trigger-data reliability fixes
 - H2 engine repackaged as Jar-in-Jar; HUD defaults adjusted (12 pending entries, current-project source)
+
+## 1.4.4 Delivered Baseline
+
+- Minecraft 26.4 / 26.4.1 support on Fabric and NeoForge (Java 25), including GUI extraction and HUD layer API migrations
+- Task batch import (JSON format v1) and team-project import (format v2): `/todo import` command and task-import network channels (experimental)
+- Trigger targets support item tags and NBT / component variants (experimental; collect and craft triggers)
+- Storage pipeline converged to H2-only (remaining NBT file storage removed; legacy NBT data migrates automatically on first access)
+- `/todo selftest` expanded to 18 server-side scenarios
 
 ## 26.4 – 26.4.1 Support
 
