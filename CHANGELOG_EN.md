@@ -8,19 +8,16 @@ Date format: `YYYY-MM-DD`
 
 ### New Features
 
-- **Task batch import (JSON format v1, experimental)**: New `/todo import <file> [project]` command imports JSON task lists produced by external tools (JEI/EMI add-ons, AI output, or hand-written files) as a task tree, including parent/child tasks, triggers, and `[item:<id>]` markup. Imports are atomic per file and aggregate field errors; v1 covers personal tasks only, with exact project ID/name matching.
-- **Import format v2 / team project import (experimental)**: The document top level accepts an optional `scope` (`personal` / `team`). With `scope=team`, task trees can be imported into team projects; imported team tasks start unassigned, and permissions reuse project roles (project manager / lead / OP, with regular members subject to `allowMemberCreate`). v1 documents remain fully compatible.
-- **Trigger targets support item tags and NBT / component variants (experimental)**: Trigger targets follow `/give` syntax and support item tags (e.g. `#minecraft:planks`, counting any tag member) and item variants carrying NBT / component data (e.g. potions, enchanted books, matched by subset). Covers collect and craft triggers, and the trigger editor, material reverse-derivation, and import format all support the new targets; H2 schema upgraded to v4 with an automatic backup before upgrade.
-- **Task import network channels**: New client → server import packets (`todolist:import_tasks` / `import_tasks_chunked` / `import_tasks_result`) let add-ons such as JEI/EMI push task trees in one click; they share `TaskImportService` parsing, validation, and persistence with `/todo import`.
-- **Server self-test expanded to 18 scenarios**: `/todo selftest` adds import, team-import, and trigger tag/variant scenarios (12 → 18) for faster post-upgrade verification.
+- **Task batch import (experimental)**: Use `/todo import <file> [project]` to import an external task list (for example from a JEI add-on, AI output, or a hand-written JSON file) as a todo task tree, with subtasks, auto-complete triggers, and item icons; team projects can also import tasks, which start unassigned until a member claims them.
+- **Trigger targets support item tags and item variants (experimental)**: Collect and craft triggers can now target item tags (such as "any planks", so different wood types count together) or specific item variants (such as a particular potion or enchanted book, matching only that effect). The trigger editor, material reverse-derivation, and task import all support this.
+- **One-click import support for add-ons such as JEI / EMI**: Add-on mods can now send generated tasks directly into the game.
+- **More complete server self-test**: The admin `/todo selftest` command now covers 18 checks instead of 12, making it easy to verify storage, triggers, and task import after upgrading.
 
 ### Improvements & Fixes
 
-- **Storage pipeline converged to H2-only**: Removed all remaining NBT file storage code (dead NBT file branches in task/project/player-state stores, `StorageBackendFactory`, config comments, and command fallback branches), so maintainers only need to understand one storage path; `storageBackend` accepts only `h2`, and legacy `nbt` values fall back automatically on load; legacy NBT data (`.dat`) still migrates into H2 on first access, and the Task NBT serialization format used by item title markup and network sync is unchanged.
-- **H2 starred-project writes hardened**: HUD starred-project writes now deduplicate and trim blank entries automatically, aligning with the database unique index and avoiding unique-constraint conflicts from malformed data.
-- **Test infrastructure migrated to H2-only**: GUI offline tests switched entirely from NBT paths to embedded H2, isolate storage namespaces per case, and wait for async loads to finish to avoid cross-case leakage; cases relying on NBT file semantics (NBT fallback writes, `.dat` backup recovery) were retired, with data-safety semantics covered by H2 availability handling (explicit errors instead of silent data loss) and `/todo h2 backup` / `restore`.
-- **Documentation updates**: `docs/guides/storage-backend-h2-guide.md` was rewritten as an H2-only guide (removed NBT switching and deprecated TCP sections), and `docs/completed/nbt-storage-removal.md` was added to document the cleanup scope and decisions.
-- **Override source-set fixes**: Fixed the NeoForge bridge local-server detection initialization in the `v1_21_2` override source set, and backfilled the missing `/todo import` command plus storage/HUD copy drift in the `v1_21_5` / `v1_21_6` override source sets.
+- **Unified storage on H2**: The mod now stores everything in the embedded H2 database and no longer keeps the old NBT file storage; existing NBT data migrates automatically on first launch, so no manual steps are needed.
+- **Starred project save fix**: Fixed starred projects occasionally failing to save in the HUD.
+- **1.21 series fixes**: Fixed the missing task import command and inconsistent storage/HUD display on some 1.21.2 – 1.21.8 versions.
 
 ## [1.4.3] - 2026-11-08
 
